@@ -44,3 +44,28 @@
 - **移动端性能**：噪域 + 位移贴图在 Canvas2D 上吃 CPU，先做「性能档」（关噪域/降分辨率），WebGL 化放到 V1.1。
 - **持久化**：目前只有 localStorage 存 flip 这类偏好；若要缓存谱面/资源，换 IndexedDB。
 - **许可**：上游为 GPL-3.0-only，本仓库必须同样开源（含修改说明）。
+
+## UI 层与核心的边界（2026-12-04）
+
+核心 `engine/` 只做「吃谱面 → 出画面与判定结果」，UI 层 `ui/` 负责一切界面与存档。
+
+| 关注点 | 归属 | 说明 |
+|---|---|---|
+| 谱面解析、floor 积分、判定、渲染、噪域 | `engine/` | 与宿主无关，可单独打开 |
+| 界面（开屏/章节/选曲/播放/结算/设置） | `ui/` | 来自设计稿 `ui-design/phigros_web_ui (5).html` |
+| 本地存档（谱面/成绩/资料） | `ui/src/storage.ts` | IndexedDB `phiplay`，三个 store |
+| rks / 挑战值 / 评级 | `ui/src/rks.ts` | 前 19 + 最高 1 / 20；评级阈值 φ≥100 V≥96 S≥92 A≥88 B≥82 C≥70 |
+| 播放 | `ui/src/play-host.ts` | iframe 挂 `engine/index.html`，只用 RPC |
+
+RPC 只在 `ui/src/play-host.ts` 里实现一次：`probe` → `ready` → `createArchive{url}` →
+`setResourcePack{bytes}` → `setChartOffset/setMusicVolume/setSoundVolume` → `play`；
+引擎回推 `progress` / `ended{score,accuracy,combo,maxCombo,perfect,good,bad,miss}` / `error`。
+
+要换一套 UI，只替换 `ui/` 即可，`engine/` 不需要改动；反过来想让核心跑在别处（桌面壳、
+Toy、别的前端框架），也只需要复用 `engine/src/rpcBridge.ts` 的协议。
+
+### 推送大文件会卡死（环境相关）
+
+系统代理 `127.0.0.1:7897` 下，git 走 HTTP/2 上传大对象（本例是 3.9MB 的 `ui/public/packs/phi-default.pack`）
+会长时间无输出甚至挂住；`git config http.version HTTP/1.1` 之后同样的 push 立刻成功。
+新机器上遇到 push 卡住先试这一条。
