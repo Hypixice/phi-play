@@ -1,0 +1,19 @@
+{
+  "name": "phi-play-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "PhiPlay 的 UI 框架层：曲库 / 章节 / 选曲 / 结算 / 设置 / 本地存档",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "jszip": "^3.10.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10"
+  }
+}

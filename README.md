@@ -10,31 +10,48 @@
 
 ```
 phiplay/
-├─ engine/              引擎（原 sim-phi-main）：TS + Vite，渲染/判定/皮肤/噪域全部在这
-│  ├─ src/index.ts      主渲染循环、判定、UI（~5.7k 行）
+├─ engine/              核心引擎（原 sim-phi-main）：TS + Vite，只负责解析/渲染/判定/播放
+│  ├─ src/index.ts      主渲染循环、判定（~5.9k 行）
 │  ├─ src/core.ts       谱面模型、floor 积分、判定线
-│  ├─ src/rpcBridge.ts  宿主桥（唯一与 Tw 耦合的文件，H5 里可降级为 no-op）
+│  ├─ src/rpcBridge.ts  宿主桥：postMessage 命名空间 twphigros（UI 层的唯一接口）
 │  ├─ src/utils/        chart 解析、reader（pez/zip）、gif 录制、noisefx 等
-│  ├─ dist/             构建产物（现成可静态托管）
-│  └─ tests/            reader-route 测试
+│  ├─ dist/             构建产物（被拷贝进 ui/public/engine 后由 UI 托管）
+│  └─ tests/            契约测试（reader-route / judgement / capture-flick 等）
+├─ ui/                  UI 框架（Vite + TS）：设计稿八大界面、本地存档、rks、谱面导入
+│  ├─ src/design.css    设计稿样式
+│  ├─ src/design-ui.js  设计稿交互（开屏/章节/选曲/结算/设置），挂 window.PhigrosUI
+│  ├─ src/main.ts       桥接：导入 → IndexedDB → 章节/曲库 → 开局 → 结算写分
+│  ├─ src/play-host.ts  用 iframe + RPC 挂载核心，UI 不 import 任何引擎代码
+│  ├─ src/storage.ts    IndexedDB（charts / scores / profile）
+│  ├─ src/rks.ts        rks、挑战值、评级
+│  ├─ public/engine/    构建时由 scripts/bundle-ui.mjs 从 engine/dist 拷入（不入库）
+│  ├─ public/packs/     默认材质包 phi-default.pack（来自 PhiPack.zip）
+│  ├─ public/grades/    结算评级图标（美术资源/成绩/*.svg）
+│  └─ public/audio/     界面音效（美术资源/音效/*.wav 压缩为 ogg）
 ├─ chart-converter/     谱面转换器（原 re/extends-main，包名 @sim-phi/extends）
 │  └─ src/pec/          RPE / PGS(官谱) / PEC / RPE-Next → 统一 JSON
+├─ ui-design/           设计稿原件（phigros_web_ui (5).html）
 ├─ scripts/serve.mjs    本地静态服务器（dev 用）
+├─ scripts/bundle-ui.mjs 把 engine/dist 拷进 ui/public/engine
 └─ docs/MIGRATION.md    从 TurboWarp 解耦的清单与步骤
 ```
+
+**核心 / UI 的边界**：UI 不认识引擎的 DOM，引擎也不认识 UI 的 DOM；两者只通过
+`iframe` + `postMessage`（`namespace: 'twphigros'`，`request/response/event` 三种消息）通信。
+想换一套 UI（比如换成别的设计稿）只需替换 `ui/`，`engine/` 一行不用改。
 
 ## 快速开始
 
 ```powershell
-# 首次安装（两个子包分别装，engine 会按 file: 依赖链接 chart-converter）
+# 首次安装（三个子包分别装，engine 会按 file: 依赖链接 chart-converter）
 npm run install:all
 
-# 构建：先转换器、后引擎（根目录一条命令搞定）
+# 构建：转换器 → 引擎 → 拷贝引擎产物进 UI → UI（根目录一条命令）
 npm run build
 
 # 本地预览
-npm run serve
-# 浏览器打开 http://127.0.0.1:5188/index.html
+npm run serve       # 核心自带页面：http://127.0.0.1:5188/index.html
+npm run serve:ui    # 完整 UI：  http://127.0.0.1:5189/index.html
 ```
 
 上游是 fork 关系：`engine` 源自 `lchzh3473/sim-phi`，`chart-converter` 源自 `@sim-phi/extends`，
@@ -43,16 +60,16 @@ npm run serve
 依赖关系：`engine` 通过 `node_modules/@sim-phi/extends`（junction）指向 `../chart-converter`，
 所以**改完转换器必须重建它**，否则 engine 里拿到的还是旧 `dist/index.js`。
 
-## 当前状态（2026-12-03）
+## 当前状态（2026-12-04）
 
-- ✅ 已迁出并独立构建通过：`Build stamp: 2026-12-03 19:47 #... (48 source files)`
-- ✅ `engine/dist` 用静态服务器可直接跑通：页面加载、canvas、上传、播放按钮全在，console **0 error**
-- ✅ 引擎侧与 Scratch **零耦合**：`src` 全量 grep `Scratch.` / `runtime.` 0 命中；宿主通信仅在 `rpcBridge.ts`（`postMessage` 命名空间 `twphigros`）与 `index.ts` 6 处调用点
-- ✅ 已上线 GitHub Pages：<https://hypixice.github.io/phi-play/>（`main` 推送即自动构建 + 35 项契约测试 + 部署）
-- ✅ 门户页品牌化：`public/index.html` + `public/brand.css`，基于 **MDUI 2（Material Design 3）** 设计令牌与 `<mdui-button>` 组件（中文化参数面板、MD3 开关/填充输入框），署名按要求保留在 `.info` 与页脚
-- ✅ 支持上传皮肤资源包（`info.yml` + click/drag/flick/hold(.png) + `hit_fx.png`，打击音效可选），入口在首页「上传资源包」
-- ✅ 打击特效缩放修复：按**单帧**宽度归一化到 `8080 × hitFxScale`，屏幕尺寸统一为 `2.2 ×` 音符宽度（此前占位图只有 0.4 倍、真资源包又可能糊屏）
-- ⏳ 待做：剥离 `rpcBridge` 的父窗口依赖、本地设置面板（渲染清晰度/谱面延时/音量）、`?chart=<url>` 直接开谱、移动端适配、分享/市场
+- ✅ 核心 / UI 已分离：`engine/` 是纯核心（可单独跑、可被任何宿主用 RPC 驱动），`ui/` 是设计稿 UI 框架（本地导入、IndexedDB 存档、rks、章节/选曲/结算/设置）
+- ✅ UI 套入 `ui-design/phigros_web_ui (5).html`：开屏 → 癫痫警告 → 标题 → 章节 → 选曲 → 结算 → 设置，评级图标换成 `美术资源/成绩/*.svg`，界面音效换成 `美术资源/音效/*`（WAV → OGG，16.9MB → 1.45MB）
+- ✅ 默认材质包内嵌 `PhiPack.zip`（`ui/public/packs/phi-default.pack`，开局前通过 `setResourcePack` 应用，失败自动回落内置贴图）
+- ✅ 本地持久化：谱面文件 + 封面 + 元数据存 IndexedDB，成绩按 `chartId + diff` 存最好记录，rks = 前 19 + 最高 1 / 20
+- ✅ 已上线 GitHub Pages：<https://hypixice.github.io/phi-play/>（`main` 推送即自动构建 + 契约测试 + 部署）
+- ✅ 引擎侧与 Scratch **零耦合**：`src` 全量 grep `Scratch.` / `runtime.` 0 命中；宿主通信仅在 `rpcBridge.ts`（`postMessage` 命名空间 `twphigros`）
+- ✅ 门户页（核心自带页）品牌化为 MDUI 2（Material Design 3）
+- ⏳ 待做：enchanted love 开场「圆点与直线之间的缝隙」、移动端适配、分享/谱面市场、把 UI 层也接进 CI
 
 ## 上游与许可
 

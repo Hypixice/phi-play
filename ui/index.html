@@ -1,0 +1,584 @@
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PhiPlay</title>
+  <link rel="stylesheet" href="/src/design.css" />
+</head>
+<body>
+<body>
+
+  <!-- 1. 共享模糊背景层 + 开屏防漏光黑幕 + 视图切换变黑遮罩 -->
+  <div id="bg-stage">
+    <div id="bg-layer-a" class="bg-layer"></div>
+    <div id="bg-layer-b" class="bg-layer"></div>
+    <div class="bg-vignette"></div>
+    <div id="bg-boot-mask"></div>
+  </div>
+  <div id="screen-fade-black"></div>
+
+  <!-- 2. 散景光点粒子画布 -->
+  <canvas id="bg-particles"></canvas>
+
+  <!-- 3. 开屏三段引导 -->
+  <section id="view-studio" class="boot-screen">
+    <div class="studio-lockup">
+      <svg class="studio-wordmark" viewBox="0 0 320 44" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="square">
+        <path d="M6,6 V38 M28,6 V38 M6,22 H21"/>
+        <path d="M44,6 L57,22 L70,6 M57,22 V38"/>
+        <path d="M86,38 V6 H103 C110,6 112,11 112,15 C112,20 109,24 102,24 H93"/>
+        <path d="M128,6 V38"/>
+        <path d="M146,6 L172,38 M172,6 L161,19.5 M157,24.5 L146,38"/>
+        <path d="M188,6 V38"/>
+        <path d="M232,12 C228,8 223,6 217,6 C206,6 202,14 202,22 C202,30 206,38 217,38 C223,38 228,36 232,32"/>
+        <path d="M250,38 V6 H274 M250,22 H269 M250,38 H274"/>
+      </svg>
+      <span class="studio-sub">Studio</span>
+    </div>
+    <div class="studio-footer">
+      <div class="studio-footer-row">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#666" stroke-width="1.5">
+          <polygon points="12,2 22,8.5 22,15.5 12,22 2,15.5 2,8.5"/>
+          <polyline points="2,8.5 12,15 22,8.5"/>
+          <line x1="12" y1="22" x2="12" y2="15"/>
+        </svg>
+        <span>Powered By Sim-Phi</span>
+      </div>
+      <div class="studio-footer-sub">Phigros-Web UI</div>
+    </div>
+  </section>
+
+  <section id="view-warning" class="boot-screen">
+    <svg class="warn-icon" viewBox="0 0 48 48">
+      <polygon points="24,6 44,41 4,41" stroke-linejoin="miter"/>
+      <line x1="24" y1="19" x2="24" y2="30"/>
+      <circle cx="24" cy="35.5" r="1.2" fill="#ffffff" stroke="none"/>
+    </svg>
+    <div class="warn-title">警告：请在游戏前阅读</div>
+    <div class="warn-body">
+      <p>在某些特殊光线或灯光闪烁的刺激下，极个别人可能会出现癫痫症状。同时，当看到屏幕上的某类背景或图像，以及玩某些游戏时，这类人有可能被诱发癫痫症状。某些特殊情况也有可能对此前没有癫痫病史的一部分人触发癫痫症状。</p>
+      <p>如果您或您的家庭成员有此类病史，请在进入本游戏前咨询医生的建议。如果您在进入游戏时出现以下任何一种症状：头晕，视线模糊，眼部或肌肉抽搐，失去知觉，失去方向感，不由自主地移动，抽搐——请立即停止游戏，并咨询医生的建议。</p>
+    </div>
+  </section>
+
+  <section id="view-title" class="boot-screen">
+    <div id="title-logo-text" class="title-logo">Phigros-Web</div>
+    <div class="title-tap">点击屏幕开始</div>
+  </section>
+
+  <!-- 4. 用户协议弹窗 -->
+  <div id="agreement-overlay">
+    <div class="agree-card">
+      <div class="agree-head">
+        <h2>用户协议</h2>
+      </div>
+      <div class="agree-body">
+        <div class="agree-text">
+          在使用 Phigros-Web 之前，请您务必审慎阅读并充分理解《用户协议与免责声明》。<br/>
+          本项目为个人非商业同人技术作品。<br/>
+          您可以点击下方链接查看详细条款。
+        </div>
+        <div class="agree-link-line">
+          查看 <span class="link-trigger" id="btn-read-agreement">《用户协议与免责声明》</span>
+        </div>
+      </div>
+      <div class="agree-foot">
+        <button class="agree-btn" id="btn-agree-decline">不同意并退出</button>
+        <button class="agree-btn confirm" id="btn-agree-accept">同意并继续</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 全局共用可折叠用户信息卡 -->
+  <div id="user-profile-card">
+    <div class="up-bar">
+      <div class="up-name-wrap">
+        <span class="up-name" id="up-name">Hypixice</span>
+      </div>
+      <div class="up-avatar-box">
+        <img id="up-avatar" class="up-avatar-img" alt="avatar" />
+      </div>
+      <div class="up-stats-col">
+        <div class="up-challenge-wrap">
+          <div class="up-challenge-ribbon"></div>
+          <span class="up-challenge-num tabular" id="up-challenge">32</span>
+        </div>
+        <div class="up-rks-bar">
+          <span class="up-rks-num tabular" id="up-rks">10.12</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. VIEW 1: 章节选择页 -->
+  <section id="view-chapter" class="view">
+    <button class="corner-tl" id="btn-import">
+      <svg viewBox="0 0 32 32"><line x1="16" y1="6" x2="16" y2="26"/><line x1="6" y1="16" x2="26" y2="16"/></svg>
+    </button>
+
+    <div id="chapter-stage">
+      <div id="chapter-track"></div>
+    </div>
+
+    <button class="corner-br" id="btn-chap-settings">
+      <svg viewBox="0 0 32 32">
+        <line x1="5" y1="9" x2="27" y2="9"/><circle cx="11" cy="9" r="2.6" fill="#000"/>
+        <line x1="5" y1="16" x2="27" y2="16"/><circle cx="21" cy="16" r="2.6" fill="#000"/>
+        <line x1="5" y1="23" x2="27" y2="23"/><circle cx="14" cy="23" r="2.6" fill="#000"/>
+      </svg>
+    </button>
+  </section>
+
+  <!-- 7. VIEW 2: 选曲界面 -->
+  <section id="view-song" class="view">
+    <div class="song-left-backdrop"></div>
+
+    <button class="corner-tl" id="btn-back-chapter">
+      <svg viewBox="0 0 32 32"><line x1="25" y1="16" x2="7" y2="16"/><polyline points="15,8 7,16 15,24"/></svg>
+    </button>
+
+    <div class="song-toolbar">
+      <button class="tb-sort-btn" id="btn-sort">
+        <span class="tb-lbl-sm">排序方式</span>
+        <span class="tb-sort-val">
+          <svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="16" y2="6"/><line x1="4" y1="12" x2="12" y2="12"/><line x1="4" y1="18" x2="9" y2="18"/><polyline points="16,15 19,18 22,15"/><line x1="19" y1="9" x2="19" y2="18"/></svg>
+          <span id="sort-label">默认</span>
+        </span>
+      </button>
+      <div class="tb-right-group">
+        <button class="tb-icon-btn" id="btn-random">
+          <svg viewBox="0 0 26 26"><polyline points="7,8 2,13 7,18"/><polyline points="19,8 24,13 19,18"/><path d="M10.5,10 C10.5,8.2 15.5,8.2 15.5,10.5 C15.5,12.5 13,12.5 13,14.5"/><circle cx="13" cy="18" r="0.9" fill="#fff" stroke="none"/></svg>
+          <span>随机</span>
+        </button>
+        <div class="tb-divider"></div>
+        <button class="tb-icon-btn" id="btn-song-settings">
+          <svg viewBox="0 0 28 28">
+            <line x1="4" y1="7" x2="24" y2="7"/><circle cx="10" cy="7" r="2.2" fill="#000"/>
+            <line x1="4" y1="14" x2="24" y2="14"/><circle cx="18" cy="14" r="2.2" fill="#000"/>
+            <line x1="4" y1="21" x2="24" y2="21"/><circle cx="12" cy="21" r="2.2" fill="#000"/>
+          </svg>
+          <span>设置</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="song-list-top"></div>
+    <div id="song-list-bot"></div>
+
+    <div id="song-highlight-fixed">
+      <div class="focus-dark-bg"></div>
+      <div class="focus-text-col">
+        <div class="focus-title" id="focus-title"></div>
+        <div class="focus-artist" id="focus-artist"></div>
+      </div>
+      <div class="focus-diff-box">
+        <div class="focus-diff-inner">
+          <span class="lvl-num tabular" id="focus-lvl">14</span>
+          <span class="lvl-tag" id="focus-diff">IN</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="song-list-hit"></div>
+
+    <div class="song-right-panel">
+      <div id="song-cover-frame">
+        <div id="cover-layer-a" class="cover-wipe-layer"><img id="cover-img-a" alt="cover"/></div>
+        <div id="cover-layer-b" class="cover-wipe-layer"><img id="cover-img-b" alt="cover"/></div>
+      </div>
+
+      <div class="preview-score-row">
+        <button class="diff-btn" id="btn-cycle-diff"><span id="cur-diff-lbl">IN</span></button>
+        <div class="score-bar">
+          <div class="score-bar-inner">
+            <span class="score-val tabular" id="cur-score">0663722</span>
+            <span class="score-acc tabular" id="cur-acc">73.35%</span>
+            <span class="score-grade" id="cur-grade">F</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="preview-mods-row">
+        <button class="mod-tab" data-mod="mirror"><span>Mirror</span></button>
+        <button class="mod-tab" data-mod="autoplay"><span>Auto Play</span></button>
+        <button class="mod-tab" data-mod="practice"><span>练习模式</span></button>
+        <button class="mod-tab" id="btn-song-info"><span>信息</span></button>
+        <button class="mod-tab" id="btn-song-ops"><span>操作</span></button>
+      </div>
+    </div>
+
+    <button class="play-fab" id="btn-start-play">
+      <svg viewBox="0 0 36 36"><polygon points="10,6 30,18 10,30" stroke-linejoin="miter"/></svg>
+    </button>
+  </section>
+
+  <!-- 8. VIEW 3: 游玩舞台挂载占位页 & 暂停页 -->
+  <section id="view-play" class="view">
+    <canvas id="sim-phi-canvas"></canvas>
+    <button class="play-hud-tl" id="btn-pause">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8">
+        <line x1="8" y1="5" x2="8" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/>
+      </svg>
+    </button>
+    <button class="play-demo-res-btn" id="btn-demo-result">模拟结算</button>
+    <div class="play-hud-tr tabular" id="play-hud-score">0000000</div>
+    <div class="play-hud-bl" id="play-hud-title">Introduction</div>
+    <div class="play-hud-br" id="play-hud-diff">IN Lv.14</div>
+
+    <div id="pause-overlay">
+      <div class="pause-band">
+        <button class="pause-btn" id="btn-pause-quit">
+          <svg viewBox="0 0 48 48" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="square">
+            <polyline points="30,10 14,24 30,38"/>
+          </svg>
+        </button>
+        <button class="pause-btn" id="btn-pause-restart">
+          <svg viewBox="0 0 48 48" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round">
+            <path d="M36,24 A12,12 0 1,1 24,12"/><polyline points="20,7 26,12 20,17"/>
+          </svg>
+        </button>
+        <button class="pause-btn" id="btn-pause-resume">
+          <svg viewBox="0 0 48 48" fill="#ffffff" stroke="none">
+            <polygon points="15,10 38,24 15,38"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. VIEW 4: 结算画面 (#view-result) -->
+  <section id="view-result" class="view">
+    <button class="corner-tl" id="btn-res-restart">
+      <svg viewBox="0 0 32 32">
+        <path d="M23.5,16 A7.5,7.5 0 1,1 16,8.5"/><polyline points="13.5,5.5 17.5,8.5 13.5,11.5"/>
+      </svg>
+    </button>
+
+    <div class="result-slant-grid">
+      <div class="res-cover-card" id="res-anim-0">
+        <img id="res-cover-img" class="res-cover-img" alt="cover"/>
+        <div class="res-cover-scrim"></div>
+        <div class="res-cover-meta">
+          <span class="res-song-title" id="res-song-title">ハテ</span>
+          <span class="res-song-diff tabular" id="res-song-diff">AT Lv.18</span>
+        </div>
+      </div>
+
+      <div class="res-right-col">
+        <div class="res-card res-card-1" id="res-anim-1">
+          <div class="res-unskew">
+            <div class="res-score-block">
+              <div class="res-score-num tabular" id="res-score">0987450</div>
+              <div class="res-new-best tabular" id="res-new-best">NEW BEST 0794500 +0192950</div>
+            </div>
+            <div id="res-grade-stamp"></div>
+          </div>
+        </div>
+
+        <div class="res-card res-card-2" id="res-anim-2">
+          <div class="res-unskew">
+            <div class="res-kv">
+              <span class="res-kv-val tabular" id="res-combo">642</span>
+              <span class="res-kv-lbl">Max Combo</span>
+            </div>
+            <div class="res-kv right">
+              <span class="res-kv-val tabular" id="res-acc">99.42%</span>
+              <span class="res-kv-lbl">Accuracy</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="res-card res-card-3" id="res-anim-3">
+          <div class="res-unskew">
+            <div class="res-judges">
+              <div class="res-j-item"><span class="res-j-val tabular" id="res-p">635</span><span class="res-j-lbl">Perfect</span></div>
+              <div class="res-j-item"><span class="res-j-val tabular" id="res-g">7</span><span class="res-j-lbl">Good</span></div>
+              <div class="res-j-item"><span class="res-j-val tabular" id="res-b">0</span><span class="res-j-lbl">Bad</span></div>
+              <div class="res-j-item"><span class="res-j-val tabular" id="res-m">0</span><span class="res-j-lbl">Miss</span></div>
+            </div>
+            <div class="res-el-grid tabular">
+              <span>Early</span><span class="val" id="res-early">4</span>
+              <span>Late</span><span class="val" id="res-late">3</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button class="corner-br" id="btn-res-next">
+      <svg viewBox="0 0 32 32"><line x1="7" y1="16" x2="25" y2="16"/><polyline points="17,8 25,16 17,24"/></svg>
+    </button>
+  </section>
+
+  <!-- 10. VIEW 5: 全屏斜切设置页 (#view-settings) -->
+  <section id="view-settings" class="view">
+    <div class="set-left-dark-mask"></div>
+
+    <button class="corner-tl" id="btn-close-settings">
+      <svg viewBox="0 0 32 32"><line x1="25" y1="16" x2="7" y2="16"/><polyline points="15,8 7,16 15,24"/></svg>
+    </button>
+
+    <div class="set-tabs-bar">
+      <div id="set-tab-slider"></div>
+      <button class="set-tab active" data-tab="play" data-idx="0"><span>游玩</span></button>
+      <button class="set-tab" data-tab="account" data-idx="1"><span>账号与统计</span></button>
+      <button class="set-tab" data-tab="other" data-idx="2"><span>其他</span></button>
+      <button class="set-tab" data-tab="mod" data-idx="3"><span>MOD</span></button>
+    </div>
+
+    <!-- TAB 1: 游玩 -->
+    <div class="set-panel active" id="set-panel-play">
+      <div class="set-play-scroll-frame">
+        <div class="set-play-left">
+          <div class="set-item set-slant-step-0">
+            <div class="set-item-head">
+              <span class="set-item-lbl">谱面延时</span>
+              <span class="set-item-val tabular" id="val-offset">0ms</span>
+            </div>
+            <div class="set-stepper-slider">
+              <button class="set-step-btn" id="btn-offset-dec"><span>-</span></button>
+              <div class="set-track" data-slider="offset" data-min="-300" data-max="300" data-val="0">
+                <div class="set-thumb" id="thumb-offset" style="left:50%"></div>
+              </div>
+              <button class="set-step-btn" id="btn-offset-inc"><span>+</span></button>
+            </div>
+            <div class="set-item-hint">*请调节至第三拍的声音与按键音恰好重合的状态</div>
+          </div>
+
+          <div class="set-item set-slant-step-1">
+            <div class="set-item-head">
+              <span class="set-item-lbl">按键缩放</span>
+              <span class="set-item-val tabular" id="val-notesize">1.00x</span>
+            </div>
+            <div class="set-stepper-slider">
+              <div class="set-track set-bracketed-track" data-slider="notesize" data-min="0.8" data-max="1.4" data-val="1.0">
+                <div class="set-thumb" id="thumb-notesize" style="left:33%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="set-item set-slant-step-2">
+            <div class="set-item-head">
+              <span class="set-item-lbl">背景亮度</span>
+              <span class="set-item-val tabular" id="val-bgdim">54%</span>
+            </div>
+            <div class="set-stepper-slider">
+              <div class="set-track set-bracketed-track" data-slider="bgdim" data-min="10" data-max="100" data-val="54">
+                <div class="set-thumb" id="thumb-bgdim" style="left:49%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="set-toggle-row set-slant-step-3">
+            <span class="set-item-lbl">开启打击音效</span>
+            <div class="set-switch on" id="sw-hitsound">
+              <div class="set-switch-check">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4,13 9,18 20,6"/></svg>
+              </div>
+              <div class="set-switch-knob"></div>
+            </div>
+          </div>
+
+          <div class="set-item set-slant-step-4">
+            <div class="set-item-head">
+              <span class="set-item-lbl">音乐音量</span>
+              <span class="set-item-val tabular" id="val-bgmvol">100%</span>
+            </div>
+            <div class="set-stepper-slider">
+              <div class="set-track set-bracketed-track" data-slider="bgmvol" data-min="0" data-max="100" data-val="100">
+                <div class="set-thumb" id="thumb-bgmvol" style="left:100%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="set-play-right" id="set-hit-test-area">
+        <div class="set-note-preview" id="set-note-preview">
+          <span class="set-note-arrows">«</span>
+          <div class="set-note-bar"></div>
+          <span class="set-note-arrows">»</span>
+        </div>
+        <div class="set-judge-line"></div>
+        <div class="set-test-tip">点击右侧区域试听打击音效与判定反馈</div>
+      </div>
+    </div>
+
+    <!-- TAB 2: 账号与统计 -->
+    <div class="set-panel" id="set-panel-account">
+      <div class="set-acc-wrap">
+        <div class="set-acc-header">
+          <span>玩家信息</span>
+          <button class="set-edit-btn" id="btn-edit-profile"><span>编辑</span></button>
+        </div>
+
+        <div class="set-acc-card">
+          <div class="set-acc-left">
+            <div class="set-acc-profile">
+              <div class="set-acc-namebar">
+                <div class="set-acc-avatar"><img id="set-acc-avatar-img" alt="avatar"/></div>
+                <span class="set-acc-username" id="set-acc-name">Hypixice</span>
+              </div>
+              <div class="set-acc-rks"><span class="tabular" id="set-acc-rks">10.12</span></div>
+            </div>
+            <div class="set-acc-bio" id="set-acc-bio">
+              There is a self-introduction, write something just like:<br/>
+              Author: Hypixice Studio<br/>
+              Engine: Sim-Phi Web Core<br/><br/>
+              Hope you have fun in Phigros-Web.
+            </div>
+          </div>
+
+          <div class="set-acc-right">
+            <div class="set-stats-bar">
+              <button class="set-stat-diff" id="btn-set-stat-diff"><span id="set-stat-diff-lbl">IN</span></button>
+              <div class="set-stat-nums tabular">
+                <div class="set-stat-cell"><strong id="set-st-clear">4/20</strong><small>Cleared</small></div>
+                <div class="set-stat-cell"><strong id="set-st-fc">1/20</strong><small>Full Combo</small></div>
+                <div class="set-stat-cell"><strong id="set-st-phi">0/20</strong><small>Phi</small></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="set-acc-cloud">
+          <p>登录以使用云存档功能</p>
+          <button class="set-cloud-btn" id="btn-cloud-login"><span>TapTap</span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: 其他 -->
+    <div class="set-panel" id="set-panel-other">
+      <div class="set-other-wrap">
+        <div class="set-other-hero">
+          <div class="set-other-logo">Phigros-Web</div>
+          <div class="set-other-divider"></div>
+          <div class="set-other-meta tabular">
+            <span>Version : 4.0.1-Web</span>
+            <span>Engine : Sim-Phi Core</span>
+          </div>
+        </div>
+
+        <div class="set-other-links">
+          <div class="set-link-row" data-info="audio">
+            <span>音频问题疑难解答</span>
+            <div class="set-link-arrow"><svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13,6 19,12 13,18"/></svg></div>
+          </div>
+          <div class="set-link-row" data-info="license">
+            <span>开源许可证</span>
+            <div class="set-link-arrow"><svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13,6 19,12 13,18"/></svg></div>
+          </div>
+          <div class="set-link-row" data-info="tutorial">
+            <span>观看教学</span>
+            <div class="set-link-arrow"><svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13,6 19,12 13,18"/></svg></div>
+          </div>
+          <div class="set-link-row" data-info="privacy">
+            <span>隐私政策</span>
+            <div class="set-link-arrow"><svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13,6 19,12 13,18"/></svg></div>
+          </div>
+        </div>
+
+        <div class="set-other-footer">
+          <div class="set-socials">
+            <span>@Hypixice Studio</span>
+            <span>@Phigros-Web UI</span>
+          </div>
+          <div class="set-copyright">
+            <div>Powered by Sim-Phi &amp; Hypixice Studio</div>
+            <div>Phigros-Web Interface Prototype</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: MOD -->
+    <div class="set-panel" id="set-panel-mod">
+      <div class="set-mod-wrap">
+        <div class="set-mod-card" data-set-mod="mirror">
+          <div class="set-mod-info">
+            <strong>Mirror (镜像模式)</strong>
+            <small>将谱面中所有音符与判定线左右镜像翻转</small>
+          </div>
+          <div class="set-switch" id="sw-mod-mirror"><div class="set-switch-knob"></div></div>
+        </div>
+        <div class="set-mod-card" data-set-mod="autoplay">
+          <div class="set-mod-info">
+            <strong>Auto Play (自动演示)</strong>
+            <small>由系统自动完美演奏当前谱面（不计入成绩）</small>
+          </div>
+          <div class="set-switch" id="sw-mod-autoplay"><div class="set-switch-knob"></div></div>
+        </div>
+        <div class="set-mod-card" data-set-mod="practice">
+          <div class="set-mod-info">
+            <strong>练习模式 (Practice)</strong>
+            <small>允许调整倍速与段落循环练习（不计入成绩）</small>
+          </div>
+          <div class="set-switch" id="sw-mod-practice"><div class="set-switch-knob"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 11. LOADING A: 变黑过渡加倍至 850ms -->
+  <div id="scene-loading">
+    <div id="sl-inner">
+      <img id="sl-cover" alt="loading"/>
+      <div class="sl-scrim"></div>
+      <div class="loading-tip" id="sl-tip">Tip: 你喜欢上面的曲绘吗？</div>
+      <div class="loading-box">
+        <div class="loading-layer loading-air">Loading...</div>
+        <div class="loading-layer loading-full" id="sl-full">Loading...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 12. LOADING B: 谱面加载过渡 -->
+  <div id="chart-loading">
+    <div id="cl-slide-group">
+      <div id="cl-curtain"></div>
+      <div id="cl-kept-highlight">
+        <div class="focus-dark-bg"></div>
+        <div class="focus-text-col">
+          <div class="focus-title" id="cl-title"></div>
+          <div class="focus-artist" id="cl-artist"></div>
+        </div>
+        <div class="focus-diff-box">
+          <div class="focus-diff-inner">
+            <span class="lvl-num tabular" id="cl-lvl">14</span>
+            <span class="lvl-tag" id="cl-diff">IN</span>
+          </div>
+        </div>
+      </div>
+      <div id="cl-kept-cover"><img id="cl-cover-img" alt="cover"/></div>
+      <div id="cl-credits">
+        <div class="cl-credit-item" id="cl-credit-chart">
+          <div class="cl-credit-lbl">Chart</div>
+          <div class="cl-credit-val" id="cl-charter-val"></div>
+        </div>
+        <div class="cl-credit-item" id="cl-credit-illus">
+          <div class="cl-credit-lbl">Illustration</div>
+          <div class="cl-credit-val" id="cl-illus-val"></div>
+        </div>
+      </div>
+      <div class="loading-tip" id="cl-tip-el">Tip: 判定区间其实很宽容，不宽容的是你突然发僵的大脑。</div>
+      <div class="loading-box" id="cl-load-box">
+        <div class="loading-layer loading-air">Loading...</div>
+        <div class="loading-layer loading-full" id="cl-full">Loading...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 13. 通用模态窗 & Toast -->
+  <div class="modal-backdrop" id="modal-box">
+    <div class="modal-panel">
+      <div class="modal-title" id="modal-title">信息</div>
+      <div id="modal-body"></div>
+      <button class="modal-close" id="modal-close">关闭</button>
+    </div>
+  </div>
+  <div id="toast"></div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

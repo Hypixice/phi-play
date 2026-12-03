@@ -1,0 +1,1288 @@
+    (() => {
+      'use strict';
+
+      /* ========================================================================
+         1. 轻量程序化占位曲绘 & 头像生成
+         ======================================================================== */
+      function makeCover(c1, c2, c3, label) {
+        const cv = document.createElement('canvas');
+        cv.width = 640; cv.height = 360;
+        const g = cv.getContext('2d');
+        const grd = g.createLinearGradient(0, 0, 640, 360);
+        grd.addColorStop(0, c1); grd.addColorStop(0.55, c2); grd.addColorStop(1, c3);
+        g.fillStyle = grd; g.fillRect(0, 0, 640, 360);
+        g.fillStyle = 'rgba(255,255,255,0.06)';
+        g.beginPath(); g.moveTo(220, 0); g.lineTo(340, 0); g.lineTo(180, 360); g.lineTo(60, 360); g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,0.16)'; g.lineWidth = 2;
+        g.beginPath(); g.arc(460, 185, 115, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.arc(460, 185, 76, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.74)';
+        g.font = '300 42px "Segoe UI", sans-serif';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(label, 320, 180);
+        return cv.toDataURL('image/jpeg', 0.84);
+      }
+
+      function makeAvatar() {
+        const cv = document.createElement('canvas');
+        cv.width = 240; cv.height = 160;
+        const g = cv.getContext('2d');
+        const grd = g.createLinearGradient(0, 0, 240, 160);
+        grd.addColorStop(0, '#5a1212'); grd.addColorStop(0.5, '#1d2228'); grd.addColorStop(1, '#0e3c2b');
+        g.fillStyle = grd; g.fillRect(0, 0, 240, 160);
+        g.fillStyle = 'rgba(255,215,90,0.22)';
+        g.beginPath(); g.arc(120, 88, 52, 0, Math.PI * 2); g.fill();
+        const letters = [['H','#fff'],['Y','#4ade80'],['P','#60a5fa'],['I','#fff'],['X','#4ade80'],['I','#60a5fa'],['C','#fff'],['E','#60a5fa']];
+        g.font = '600 30px "Segoe UI", sans-serif';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        letters.forEach((it, i) => {
+          g.fillStyle = it[1];
+          g.fillText(it[0], 34 + i * 24.5, 76);
+        });
+        g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(26, 102); g.lineTo(214, 102); g.stroke();
+        return cv.toDataURL('image/jpeg', 0.9);
+      }
+
+      const TIPS = [
+        'Tip: 判定区间其实很宽容，不宽容的是你突然发僵的大脑。',
+        'Tip: 你喜欢上面的曲绘吗？',
+        'Tip: 游玩前请适当活动手指，避免长时间高强度打歌造成疲劳。',
+        'Tip: 点击右上角用户信息卡可以折叠或展开昵称栏。',
+        'Tip: Phigros-Web 核心已准备就绪，随时可接入 sim-phi 谱面。'
+      ];
+
+      let CHAPTERS = [
+        { id: 'turbogros', title: 'Turbogros', cover: makeCover('#5a2d08', '#8a4f10', '#120a04', 'Turbogros'), stats: { all: 12, clear: 4, fc: 1, phi: 0 } },
+        { id: 'default', title: '默认合集', cover: makeCover('#3c5a74', '#587492', '#1c2434', '默认合集'), stats: { all: 17, clear: 0, fc: 0, phi: 0 } },
+        { id: 'phigros', title: 'Phigros 合集', cover: makeCover('#3a1b2d', '#542a40', '#160d14', 'Phigros'), stats: { all: 42, clear: 28, fc: 12, phi: 3 } },
+        { id: 'special', title: 'Phigros 特殊谱', cover: makeCover('#362c32', '#4c3e44', '#161214', 'Special'), stats: { all: 9, clear: 2, fc: 0, phi: 0 } }
+      ];
+
+      const SONGS = [
+        { id: 'bloom', title: 'bloom', artist: 'daiki feet.三木谷奈々', charter: 'StarSea - bloom amid all bleak winds', illus: 'Acacia', cover: makeCover('#2a5c8a', '#6ba3cc', '#1a2438', 'bloom'), diffs: { IN: { level: '12', score: 0, acc: 0.0, grade: 'New' }, HD: { level: '9', score: 942100, acc: 96.42, grade: 'S' } } },
+        { id: 'lyrith', title: 'Lyrith -迷宮リリス-', artist: 'ユメミド', charter: 'Ctymax vs. Rikko', illus: 'HanK', cover: makeCover('#4a1238', '#8a1c52', '#1a0a16', 'Lyrith'), diffs: { IN: { level: '16', score: 882340, acc: 89.12, grade: 'B' }, HD: { level: '11', score: 961200, acc: 97.45, grade: 'V' } } },
+        { id: 'intro', title: 'Introduction', artist: '姜米條&ElousΛ.-FZ', charter: '姜米條 (Sim-Phi Custom)', illus: '姜米條', cover: makeCover('#18289a', '#2c42d4', '#101442', 'Introduction'), diffs: { IN: { level: '14', score: 663722, acc: 73.35, grade: 'F' }, EZ: { level: '6', score: 1000000, acc: 100.0, grade: 'φ' } } },
+        { id: 'merikuri', title: '今年も「雪降り、メリクリ」目指して頑張ります！！', artist: 'AiSS vs. 华饭', charter: 'Clutter & Catcats', illus: 'knife', cover: makeCover('#1a3a52', '#3a6c8a', '#0f1c26', 'メリクリ'), diffs: { SP: { level: '?', score: 842100, acc: 85.4, grade: 'C' } } },
+        { id: 'hate', title: 'ハテ', artist: 'rN || Frums', charter: 'StardustRay', illus: 'A-Zero', cover: makeCover('#521216', '#8a2228', '#1a080a', 'ハテ'), diffs: { AT: { level: '18', score: 794500, acc: 81.25, grade: 'C' }, IN: { level: '15', score: 928400, acc: 94.1, grade: 'S' } } },
+        { id: 'message', title: 'Message', artist: 'Se-U-Ra', charter: 'Barbarianerman', illus: 'Kuro', cover: makeCover('#143832', '#26685c', '#0a1816', 'Message'), diffs: { IN: { level: '17', score: 961400, acc: 97.6, grade: 'V' } } },
+        { id: 'rrharil', title: "Rrhar'il", artist: 'Team Grimoire', charter: 'Rikko & Ctymax', illus: 'S.N.', cover: makeCover('#2a1852', '#4c2c8a', '#100a1c', "Rrhar'il"), diffs: { AT: { level: '16', score: 912300, acc: 92.8, grade: 'A' }, IN: { level: '15', score: 988400, acc: 99.12, grade: 'V' } } }
+      ];
+
+      /* ========================================================================
+         2. 全局状态 & DOM 引用
+         ======================================================================== */
+      const savedChap = parseInt(localStorage.getItem('phi_last_chap') || '0', 10);
+      const initChap = (!isNaN(savedChap) && savedChap >= 0 && savedChap < CHAPTERS.length) ? savedChap : 0;
+
+      const state = {
+        view: 'studio',
+        prevViewBeforeSettings: 'chapter',
+        bootTimers: [],
+        sceneTimers: [],
+        fadeTimer: null,
+        isFadingBlack: false,
+        chapExpanded: initChap,
+        chapScrollX: 0,
+        chapVelX: 0,
+        chapDragging: false,
+        chapDragMoved: false,
+        songList: [...SONGS],
+        songPos: 2,
+        songTarget: 2,
+        songVel: 0,
+        songDragging: false,
+        songDragMoved: false,
+        lastFloor: -1,
+        lastCeil: -1,
+        curSongIdx: 2,
+        curDiffKey: 'IN',
+        sortMode: 0,
+        mods: { mirror: false, autoplay: false, practice: false },
+        settings: { offset: 0, notesize: 1.0, bgdim: 54, hitsound: true, bgmvol: 100 },
+        statDiffIdx: 2,
+        paused: false,
+        playCb: null,
+        chartLoadingActive: false,
+        chartExitTimer: null
+      };
+
+      const SORT_MODES = ['默认', '名称', '定数'];
+      const STAT_DIFFS = [
+        { key: 'EZ', clear: '12/20', fc: '8/20', phi: '3/20' },
+        { key: 'HD', clear: '9/20', fc: '4/20', phi: '1/20' },
+        { key: 'IN', clear: '4/20', fc: '1/20', phi: '0/20' },
+        { key: 'AT', clear: '1/8', fc: '0/8', phi: '0/8' }
+      ];
+
+      const bgA = document.getElementById('bg-layer-a');
+      const bgB = document.getElementById('bg-layer-b');
+      const bootMask = document.getElementById('bg-boot-mask');
+      const fadeBlackEl = document.getElementById('screen-fade-black');
+      const userCard = document.getElementById('user-profile-card');
+      const particleCanvas = document.getElementById('bg-particles');
+
+      /* ========================================================================
+         3. 工具函数
+         ======================================================================== */
+      function fitText(el, maxPx, basePx, minPx = 10) {
+        if (!el) return;
+        el.style.fontSize = basePx + 'px';
+        let sz = basePx;
+        while (el.scrollWidth > maxPx && sz > minPx) {
+          sz -= 0.5;
+          el.style.fontSize = sz + 'px';
+        }
+      }
+
+      const easeOutQuart = t => 1 - Math.pow(1 - t, 4);
+      const easeInOutCirc = t => t < 0.5 ? (1 - Math.sqrt(1 - Math.pow(2 * t, 2))) / 2 : (Math.sqrt(1 - Math.pow(-2 * t + 2, 2)) + 1) / 2;
+      const easeInOutExpo = t => t === 0 ? 0 : t === 1 ? 1 : t < 0.5 ? Math.pow(2, 20 * t - 10) / 2 : (2 - Math.pow(2, -20 * t + 10)) / 2;
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
+      }
+
+      function openModal(title, html) {
+        document.getElementById('modal-title').textContent = title;
+        document.getElementById('modal-body').innerHTML = html;
+        document.getElementById('modal-box').classList.add('open');
+      }
+      document.getElementById('modal-close').onclick = () => document.getElementById('modal-box').classList.remove('open');
+      document.getElementById('modal-box').onclick = e => { if (e.target.id === 'modal-box') e.target.classList.remove('open'); };
+
+      /* ========================================================================
+         4. 3 层散景光点粒子系统 (小概率超大光晕颜色更实)
+         ======================================================================== */
+      const pCtx = particleCanvas.getContext('2d');
+      const particles = [];
+      let pTimer = 0, pSpawnCd = 0;
+
+      function resizeParticles() {
+        particleCanvas.width = window.innerWidth;
+        particleCanvas.height = window.innerHeight;
+      }
+      window.addEventListener('resize', resizeParticles);
+      resizeParticles();
+
+      function spawnParticle(initRandomY = false) {
+        const layer = Math.floor(Math.random() * 3) + 1;
+        const bigger = Math.floor(Math.random() * 35) + 1;
+        let size, sx, sy, baseGhost, isMega = false;
+        if (layer === 1) {
+          size = 20 + Math.random() * 10; sx = -0.2 + Math.random() * 0.4; sy = (0.45 + Math.random() * 0.35) * 1.25; baseGhost = 62 + Math.random() * 16;
+        } else if (layer === 2) {
+          size = 34 + Math.random() * 12; sx = -0.2 + Math.random() * 0.4; sy = (0.45 + Math.random() * 0.35) * 1.25; baseGhost = 48 + Math.random() * 16;
+        } else if (bigger === 35) {
+          isMega = true;
+          size = 110 + Math.random() * 36; sx = -0.22 + Math.random() * 0.44; sy = (0.32 + Math.random() * 0.22) * 1.25; baseGhost = 12 + Math.random() * 10;
+        } else {
+          size = 40 + Math.random() * 16; sx = -0.25 + Math.random() * 0.5; sy = (0.85 + Math.random() * 0.5) * 1.25; baseGhost = 38 + Math.random() * 14;
+        }
+        const maxAge = 460 + Math.random() * 200;
+        particles.push({
+          layer, isMega,
+          x: -240 + Math.random() * 480,
+          y: initRandomY ? (-180 + Math.random() * 360) : (-195 + Math.random() * 40),
+          size, sx, sy, baseGhost,
+          seed: Math.random() * 360,
+          age: initRandomY ? Math.random() * maxAge : 0,
+          maxAge
+        });
+      }
+      for (let i = 0; i < 20; i++) spawnParticle(true);
+
+      function stepParticles(dt) {
+        pTimer += dt; pSpawnCd -= dt;
+        if (particles.length < 24 && pSpawnCd <= 0) {
+          spawnParticle(false);
+          pSpawnCd = 0.28 + Math.random() * 0.28;
+        }
+        const W = particleCanvas.width, H = particleCanvas.height;
+        pCtx.clearRect(0, 0, W, H);
+        const s = dt * 60;
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.age += 0.5 * s;
+          p.y += (p.sy / 2) * s;
+          p.x += (p.sx + Math.cos((pTimer * 20 + p.seed) * Math.PI / 180) * p.layer * 0.15) * 0.14 * s;
+          if (p.y > 205 || p.age >= p.maxAge) { particles.splice(i, 1); continue; }
+          const ghost = 100 - (100 - p.baseGhost) * Math.sin(Math.PI * (p.age / p.maxAge));
+          const mult = p.isMega ? 0.28 : 0.14;
+          const alpha = Math.max(0, Math.min(1, (100 - ghost) / 100)) * mult;
+          const cx = ((p.x + 240) / 480) * W;
+          const cy = ((180 - p.y) / 360) * H;
+          const rad = (p.size / 360) * H * 0.48;
+          const grd = pCtx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+          grd.addColorStop(0, `rgba(255,255,255,${alpha})`);
+          grd.addColorStop(0.68, `rgba(255,255,255,${alpha * 0.92})`);
+          grd.addColorStop(0.86, `rgba(255,255,255,${alpha * 0.28})`);
+          grd.addColorStop(1, 'rgba(255,255,255,0)');
+          pCtx.fillStyle = grd;
+          pCtx.beginPath(); pCtx.arc(cx, cy, rad, 0, Math.PI * 2); pCtx.fill();
+        }
+      }
+
+      /* ========================================================================
+         5. 开屏三段引导 & 用户协议弹窗 & 变黑过渡
+         ======================================================================== */
+      const studioEl = document.getElementById('view-studio');
+      const warnEl = document.getElementById('view-warning');
+      const titleEl = document.getElementById('view-title');
+      const agreeOverlay = document.getElementById('agreement-overlay');
+
+      function clearBootTimers() {
+        state.bootTimers.forEach(t => clearTimeout(t));
+        state.bootTimers = [];
+      }
+
+      function runBlackoutTransition(onBlack) {
+        if (state.isFadingBlack) return;
+        state.isFadingBlack = true;
+        clearTimeout(state.fadeTimer);
+        fadeBlackEl.classList.add('active');
+        state.fadeTimer = setTimeout(() => {
+          if (onBlack) onBlack();
+          state.fadeTimer = setTimeout(() => {
+            fadeBlackEl.classList.remove('active');
+            state.isFadingBlack = false;
+          }, 760);
+        }, 760);
+      }
+
+      function startBootSequence() {
+        clearBootTimers();
+        state.view = 'studio';
+        bootMask.classList.remove('revealed');
+        studioEl.classList.remove('active');
+        warnEl.classList.remove('active');
+        titleEl.classList.remove('active');
+        agreeOverlay.classList.remove('open');
+        setBgStatic(CHAPTERS[state.chapExpanded].cover);
+        requestAnimationFrame(() => studioEl.classList.add('active'));
+        state.bootTimers.push(setTimeout(() => advanceToWarning(), 2600));
+      }
+
+      function advanceToWarning() {
+        if (state.view !== 'studio') return;
+        clearBootTimers();
+        state.view = 'warning';
+        studioEl.classList.remove('active');
+        state.bootTimers.push(setTimeout(() => {
+          warnEl.classList.add('active');
+          state.bootTimers.push(setTimeout(() => advanceToTitle(), 3400));
+        }, 600));
+      }
+
+      function advanceToTitle() {
+        if (state.view !== 'warning') return;
+        clearBootTimers();
+        state.view = 'title';
+        warnEl.classList.remove('active');
+        setBgStatic(CHAPTERS[state.chapExpanded].cover);
+        state.bootTimers.push(setTimeout(() => {
+          bootMask.classList.add('revealed');
+          particleCanvas.classList.add('visible');
+          titleEl.classList.add('active');
+          setTimeout(() => {
+            if (state.view === 'title') agreeOverlay.classList.add('open');
+          }, 260);
+        }, 600));
+      }
+
+      function enterChapterWithBlackFade() {
+        clearBootTimers();
+        agreeOverlay.classList.remove('open');
+        runBlackoutTransition(() => {
+          titleEl.classList.remove('active');
+          switchView('chapter');
+        });
+      }
+
+      studioEl.addEventListener('click', advanceToWarning);
+      warnEl.addEventListener('click', advanceToTitle);
+
+      titleEl.addEventListener('click', e => {
+        if (e.target.closest('#agreement-overlay')) return;
+        if (agreeOverlay.classList.contains('open')) return;
+        if (state.view === 'title') enterChapterWithBlackFade();
+      });
+
+      const AGREEMENT_DETAIL_HTML = `
+        <div class="modal-row"><span>1. 本项目（Phigros-Web UI）为非商业同人前端界面与音频可视化技术演示作品，与 Pigeon Games（鸽游）无官方隶属关系。</span></div>
+        <div class="modal-row"><span>2. 页面内演示曲目与占位图仅用于界面交互展示；您自行导入的本地谱面与音频文件仅在浏览器本地内存中解析运行，不会上传至任何服务器。</span></div>
+        <div class="modal-row"><span>3. 游玩过程中如出现光敏性不适，请立即停止使用并休息。</span></div>
+      `;
+
+      document.getElementById('btn-read-agreement').addEventListener('click', e => {
+        e.stopPropagation();
+        openModal('用户协议与免责声明', AGREEMENT_DETAIL_HTML);
+      });
+
+      document.getElementById('btn-agree-accept').addEventListener('click', e => {
+        e.stopPropagation();
+        agreeOverlay.classList.remove('open');
+        if (state.view === 'title') {
+          enterChapterWithBlackFade();
+        }
+      });
+
+      document.getElementById('btn-agree-decline').addEventListener('click', e => {
+        e.stopPropagation();
+        showToast('您已拒绝协议，正在退出...');
+        setTimeout(() => {
+          try { window.close(); } catch (_) {}
+          agreeOverlay.classList.remove('open');
+          titleEl.classList.remove('active');
+          bootMask.classList.remove('revealed');
+          particleCanvas.classList.remove('visible');
+          state.view = 'declined';
+        }, 650);
+      });
+
+      /* ========================================================================
+         6. 背景控制
+         ======================================================================== */
+      function setBgStatic(url) {
+        bgA.dataset.src = url;
+        bgA.style.backgroundImage = `url("${url}")`;
+        bgB.style.opacity = '0';
+        bgB.style.maskImage = 'none';
+        bgB.style.webkitMaskImage = 'none';
+      }
+
+      function setBgFeatheredWipe(urlA, urlB, frac) {
+        if (bgA.dataset.src !== urlA) {
+          bgA.style.backgroundImage = `url("${urlA}")`;
+          bgA.dataset.src = urlA;
+        }
+        if (frac <= 0.002 || urlA === urlB) {
+          bgB.style.opacity = '0';
+          return;
+        }
+        if (bgB.dataset.src !== urlB) {
+          bgB.style.backgroundImage = `url("${urlB}")`;
+          bgB.dataset.src = urlB;
+        }
+        const splitY = (1 - frac) * 100;
+        const grad = `linear-gradient(to bottom, transparent ${splitY - 12}%, black ${splitY + 12}%)`;
+        bgB.style.opacity = '1';
+        bgB.style.maskImage = grad;
+        bgB.style.webkitMaskImage = grad;
+      }
+
+      /* ========================================================================
+         7. 双层裁切 Loading... 动画器 + 慢速先黑再显/隐全屏过渡
+         ======================================================================== */
+      let loadAnimRaf = null, loadStart = 0;
+      function startLoadingWipe(el) {
+        stopLoadingWipe();
+        loadStart = performance.now();
+        function tick(now) {
+          const cycle = (now - loadStart) % 1300;
+          if (cycle < 500) {
+            const p = easeInOutCirc(cycle / 500) * 100;
+            el.style.clipPath = `inset(0 ${100 - p}% 0 0)`;
+          } else if (cycle < 650) {
+            el.style.clipPath = 'inset(0 0 0 0)';
+          } else if (cycle < 1150) {
+            const p = easeInOutCirc((cycle - 650) / 500) * 100;
+            el.style.clipPath = `inset(0 0 0 ${p}%)`;
+          } else {
+            el.style.clipPath = 'inset(0 100% 0 0)';
+          }
+          loadAnimRaf = requestAnimationFrame(tick);
+        }
+        loadAnimRaf = requestAnimationFrame(tick);
+      }
+      function stopLoadingWipe() {
+        if (loadAnimRaf) cancelAnimationFrame(loadAnimRaf);
+        loadAnimRaf = null;
+      }
+
+      // 变黑与退黑时间加倍至 850ms
+      function runSceneLoading(onMid) {
+        state.sceneTimers.forEach(t => clearTimeout(t));
+        state.sceneTimers = [];
+
+        const sl = document.getElementById('scene-loading');
+        const rnd = SONGS[Math.floor(Math.random() * SONGS.length)];
+        document.getElementById('sl-cover').src = rnd.cover;
+        document.getElementById('sl-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+
+        sl.classList.remove('show-art');
+        sl.classList.add('blackout');
+
+        // 1. 850ms 完全变黑后再显示图片与 Loading
+        state.sceneTimers.push(setTimeout(() => {
+          sl.classList.add('show-art');
+          startLoadingWipe(document.getElementById('sl-full'));
+          if (onMid) onMid();
+        }, 860));
+
+        // 2. 渐隐图片回到纯黑
+        state.sceneTimers.push(setTimeout(() => {
+          sl.classList.remove('show-art');
+        }, 1780));
+
+        // 3. 图片隐藏后，用 850ms 慢慢淡出纯黑遮罩
+        state.sceneTimers.push(setTimeout(() => {
+          sl.classList.remove('blackout');
+          stopLoadingWipe();
+        }, 2350));
+      }
+
+      /* ========================================================================
+         8. 视图切换
+         ======================================================================== */
+      function switchView(name) {
+        state.view = name;
+        bootMask.classList.add('revealed');
+        ['view-chapter', 'view-song', 'view-play', 'view-result', 'view-settings'].forEach(id => {
+          document.getElementById(id).classList.toggle('active', id === 'view-' + name);
+        });
+        userCard.classList.toggle('visible', name === 'song' || name === 'result');
+        particleCanvas.classList.toggle('visible', name !== 'play' && name !== 'warning' && name !== 'studio' && name !== 'settings');
+
+        if (name === 'chapter') {
+          setBgStatic(CHAPTERS[state.chapExpanded].cover);
+          centerExpandedChapter(false);
+        } else if (name === 'song') {
+          state.lastFloor = -1;
+          state.lastCeil = -1;
+          bgA.dataset.src = '';
+          bgB.dataset.src = '';
+          renderSongListFrame(true);
+        } else if (name === 'settings') {
+          setBgStatic(CHAPTERS[state.chapExpanded].cover);
+        }
+      }
+
+      /* ========================================================================
+         9. VIEW 1: 章节选择页
+         ======================================================================== */
+      const chapStage = document.getElementById('chapter-stage');
+      const chapTrack = document.getElementById('chapter-track');
+
+      function buildChapterCards() {
+        chapTrack.innerHTML = '';
+        CHAPTERS.forEach((ch, idx) => {
+          const card = document.createElement('div');
+          card.className = 'chapter-card' + (idx === state.chapExpanded ? ' expanded' : '');
+          card.innerHTML = `
+            <div class="chapter-cover-inner"><img src="${ch.cover}" alt="${ch.title}"/></div>
+            <div class="chapter-dim"></div>
+            <div class="chapter-strip-title">${ch.title}</div>
+            <div class="chapter-expanded-ui">
+              <div class="ch-top-title"><span>${ch.title}</span></div>
+              <div class="ch-bottom-bar">
+                <div class="ch-stats tabular">
+                  <div class="ch-stat"><span class="ch-stat-val">${ch.stats.all}</span><span class="ch-stat-lbl">All</span></div>
+                  <div class="ch-stat"><span class="ch-stat-val">${ch.stats.clear}</span><span class="ch-stat-lbl">Clear</span></div>
+                  <div class="ch-stat"><span class="ch-stat-val">${ch.stats.fc}</span><span class="ch-stat-lbl">Full Combo</span></div>
+                  <div class="ch-stat"><span class="ch-stat-val">${ch.stats.phi}</span><span class="ch-stat-lbl">Phi</span></div>
+                </div>
+                <button class="ch-play-btn" type="button">
+                  <svg viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"/></svg>
+                  <span>PLAY</span>
+                </button>
+              </div>
+            </div>
+          `;
+
+          const playBtn = card.querySelector('.ch-play-btn');
+          playBtn.addEventListener('pointerdown', e => e.stopPropagation());
+          playBtn.addEventListener('click', e => {
+            e.stopPropagation();
+            runSceneLoading(() => switchView('song'));
+          });
+
+          card.addEventListener('click', () => {
+            if (state.chapDragMoved) return;
+            if (state.chapExpanded !== idx) {
+              state.chapExpanded = idx;
+              localStorage.setItem('phi_last_chap', String(idx));
+              Array.from(chapTrack.children).forEach((c, i) => c.classList.toggle('expanded', i === idx));
+              setBgStatic(CHAPTERS[idx].cover);
+              setTimeout(() => centerExpandedChapter(true), 60);
+            }
+          });
+
+          chapTrack.appendChild(card);
+        });
+        centerExpandedChapter(false);
+      }
+
+      function getChapterScrollBounds() {
+        const trackW = chapTrack.scrollWidth;
+        const viewW = window.innerWidth;
+        const minX = Math.min(0, viewW - trackW);
+        return { minX, maxX: 0 };
+      }
+
+      function centerExpandedChapter(smooth) {
+        const card = chapTrack.children[state.chapExpanded];
+        if (!card) return;
+        const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+        let target = window.innerWidth / 2 - cardCenter;
+        const { minX, maxX } = getChapterScrollBounds();
+        target = Math.max(minX, Math.min(maxX, target));
+        if (!smooth) {
+          state.chapScrollX = target;
+          state.chapVelX = 0;
+          chapTrack.style.transform = `translateX(${state.chapScrollX}px)`;
+        } else {
+          state.chapVelX = (target - state.chapScrollX) * 0.14;
+        }
+      }
+
+      let chapLastX = 0, chapDownX = 0;
+      chapStage.addEventListener('pointerdown', e => {
+        if (e.target.closest('.ch-play-btn')) return;
+        state.chapDragging = true;
+        state.chapDragMoved = false;
+        state.chapVelX = 0;
+        chapLastX = chapDownX = e.clientX;
+      });
+      window.addEventListener('pointermove', e => {
+        if (!state.chapDragging) return;
+        const dx = e.clientX - chapLastX;
+        if (Math.abs(e.clientX - chapDownX) > 6) state.chapDragMoved = true;
+        state.chapScrollX += dx;
+        state.chapVelX = dx * 0.85;
+        chapLastX = e.clientX;
+      });
+      window.addEventListener('pointerup', () => { state.chapDragging = false; });
+
+      chapStage.addEventListener('wheel', e => {
+        if (state.view !== 'chapter') return;
+        e.preventDefault();
+        state.chapVelX -= (e.deltaY + e.deltaX) * 0.25;
+      }, { passive: false });
+
+      /* ========================================================================
+         10. VIEW 2: 选曲界面 (更明显的曲绘视差移动)
+         ======================================================================== */
+      const listTop = document.getElementById('song-list-top');
+      const listBot = document.getElementById('song-list-bot');
+      const songHit = document.getElementById('song-list-hit');
+      const coverA = document.getElementById('cover-layer-a');
+      const coverB = document.getElementById('cover-layer-b');
+      const coverImgA = document.getElementById('cover-img-a');
+      const coverImgB = document.getElementById('cover-img-b');
+
+      let topRows = [], botRows = [];
+
+      function getDiffObj(song) {
+        if (song.diffs[state.curDiffKey]) return { key: state.curDiffKey, ...song.diffs[state.curDiffKey] };
+        const k = Object.keys(song.diffs)[0];
+        return { key: k, ...song.diffs[k] };
+      }
+
+      function buildSongRows() {
+        listTop.innerHTML = ''; listBot.innerHTML = '';
+        topRows = []; botRows = [];
+        const maxTitlePx = window.innerWidth * 0.20;
+        state.songList.forEach(song => {
+          const d = getDiffObj(song);
+          const html = `
+            <div class="song-row-title-wrap"><span class="song-row-title">${song.title}</span></div>
+            <div class="song-row-right">
+              <span class="song-row-grade">${d.grade === 'New' ? '' : d.grade}</span>
+              <div class="song-row-diff">
+                <span class="lvl-num tabular">${d.level}</span>
+                <span class="lvl-tag">${d.key}</span>
+              </div>
+            </div>
+          `;
+          const r1 = document.createElement('div'); r1.className = 'song-row'; r1.innerHTML = html;
+          const r2 = document.createElement('div'); r2.className = 'song-row'; r2.innerHTML = html;
+          listTop.appendChild(r1); listBot.appendChild(r2);
+          fitText(r1.querySelector('.song-row-title'), maxTitlePx, window.innerHeight * 0.0215, 11);
+          fitText(r2.querySelector('.song-row-title'), maxTitlePx, window.innerHeight * 0.0215, 11);
+          topRows.push(r1); botRows.push(r2);
+        });
+      }
+
+      function syncHighlightSong(idx) {
+        state.curSongIdx = idx;
+        const song = state.songList[idx];
+        const d = getDiffObj(song);
+        const fTitle = document.getElementById('focus-title');
+        const fArtist = document.getElementById('focus-artist');
+        fTitle.textContent = song.title;
+        fArtist.textContent = song.artist;
+        fitText(fTitle, window.innerWidth * 0.215, window.innerHeight * 0.0235, 12);
+        fitText(fArtist, window.innerWidth * 0.215, window.innerHeight * 0.014, 10);
+        document.getElementById('focus-lvl').textContent = d.level;
+        document.getElementById('focus-diff').textContent = d.key;
+
+        document.getElementById('cur-diff-lbl').textContent = d.key;
+        document.getElementById('cur-score').textContent = String(d.score).padStart(7, '0');
+        document.getElementById('cur-acc').textContent = d.acc.toFixed(2) + '%';
+        const gEl = document.getElementById('cur-grade');
+        gEl.textContent = d.grade;
+        gEl.className = 'score-grade' + (d.grade === 'φ' ? ' phi' : d.grade === 'V' ? ' v' : d.grade === 'New' ? ' new-tag' : '');
+      }
+
+      function offsetToCenterY(delta, focusY, H) {
+        const absD = Math.abs(delta);
+        const sign = delta >= 0 ? 1 : -1;
+        const baseStep = H * 0.076;
+        const focusExtra = H * 0.024;
+        if (absD <= 1) {
+          return focusY + delta * (baseStep + focusExtra);
+        }
+        return focusY + sign * (baseStep + focusExtra) + (delta - sign) * baseStep;
+      }
+
+      function renderSongListFrame(force = false) {
+        const H = window.innerHeight, W = window.innerWidth;
+        const focusY = H * 0.42;
+        const tan14 = 0.249328;
+        const baseX = W * 0.142;
+
+        const maxIdx = state.songList.length - 1;
+        const clamped = Math.max(0, Math.min(maxIdx, state.songPos));
+        const nearest = Math.round(clamped);
+        if (force || nearest !== state.curSongIdx) syncHighlightSong(nearest);
+
+        for (let i = 0; i < state.songList.length; i++) {
+          const rowCenterY = offsetToCenterY(i - state.songPos, focusY, H);
+          const y = rowCenterY - H * 0.037;
+          const x = baseX - rowCenterY * tan14;
+          const tf = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+          topRows[i].style.transform = tf;
+          botRows[i].style.transform = tf;
+        }
+
+        const floorIdx = Math.floor(clamped);
+        const ceilIdx = Math.min(maxIdx, floorIdx + 1);
+        const frac = clamped - floorIdx;
+        const sA = state.songList[floorIdx];
+        const sB = state.songList[ceilIdx];
+
+        if (force || floorIdx !== state.lastFloor || ceilIdx !== state.lastCeil) {
+          coverImgA.src = sA.cover;
+          coverImgB.src = sB.cover;
+          state.lastFloor = floorIdx;
+          state.lastCeil = ceilIdx;
+        }
+
+        const splitPct = (1 - frac) * 100;
+        coverA.style.clipPath = `inset(0 0 ${(frac * 100).toFixed(2)}% 0)`;
+        coverB.style.clipPath = `inset(${splitPct.toFixed(2)}% 0 0 0)`;
+        // 加大右侧曲绘移动视差幅度 (64px)
+        coverImgA.style.transform = `skewX(14deg) translateY(${(-frac * 64).toFixed(1)}px)`;
+        coverImgB.style.transform = `skewX(14deg) translateY(${((1 - frac) * 64).toFixed(1)}px)`;
+
+        setBgFeatheredWipe(sA.cover, sB.cover, frac);
+      }
+
+      let songLastY = 0, songDownY = 0;
+      songHit.addEventListener('pointerdown', e => {
+        state.songDragging = true;
+        state.songDragMoved = false;
+        state.songVel = 0;
+        songLastY = songDownY = e.clientY;
+      });
+      window.addEventListener('pointermove', e => {
+        if (!state.songDragging) return;
+        const dy = e.clientY - songLastY;
+        if (Math.abs(e.clientY - songDownY) > 6) state.songDragMoved = true;
+        const stepY = window.innerHeight * 0.082;
+        state.songPos -= dy / stepY;
+        state.songTarget = Math.max(0, Math.min(state.songList.length - 1, Math.round(state.songPos)));
+        state.songVel = -(dy / stepY) * 0.85;
+        songLastY = e.clientY;
+      });
+      window.addEventListener('pointerup', e => {
+        if (!state.songDragging) return;
+        state.songDragging = false;
+        if (!state.songDragMoved) {
+          const stepY = window.innerHeight * 0.082;
+          const focusY = window.innerHeight * 0.42;
+          const clickedIdx = Math.round(state.songPos + (e.clientY - focusY) / stepY);
+          state.songTarget = Math.max(0, Math.min(state.songList.length - 1, clickedIdx));
+          state.songVel = 0;
+        } else {
+          state.songTarget = Math.max(0, Math.min(state.songList.length - 1, Math.round(state.songPos + state.songVel * 4)));
+        }
+      });
+
+      songHit.addEventListener('wheel', e => {
+        if (state.view !== 'song') return;
+        e.preventDefault();
+        state.songTarget = Math.max(0, Math.min(state.songList.length - 1, state.songTarget + (e.deltaY > 0 ? 1 : -1)));
+      }, { passive: false });
+
+      /* ========================================================================
+         11. LOADING B: 谱面加载过渡
+         ======================================================================== */
+      function startChartLoading() {
+        if (state.chartLoadingActive) return;
+        state.chartLoadingActive = true;
+        clearTimeout(state.chartExitTimer);
+
+        const song = state.songList[state.curSongIdx];
+        const d = getDiffObj(song);
+        if (state.playCb) state.playCb(song, d, { ...state.mods }, { ...state.settings });
+
+        const hlRect = document.getElementById('song-highlight-fixed').getBoundingClientRect();
+        const cvRect = document.getElementById('song-cover-frame').getBoundingClientRect();
+
+        const cl = document.getElementById('chart-loading');
+        const group = document.getElementById('cl-slide-group');
+        const curtain = document.getElementById('cl-curtain');
+        const keptHl = document.getElementById('cl-kept-highlight');
+        const keptCv = document.getElementById('cl-kept-cover');
+        const credits = document.getElementById('cl-credits');
+        const cChart = document.getElementById('cl-credit-chart');
+        const cIllus = document.getElementById('cl-credit-illus');
+        const tipEl = document.getElementById('cl-tip-el');
+        const loadBox = document.getElementById('cl-load-box');
+
+        group.style.transition = 'none';
+        group.style.transform = 'translateX(0)';
+        curtain.style.transition = 'none';
+        curtain.style.clipPath = 'inset(0 100% 0 0)';
+        curtain.style.backgroundImage = `url("${song.cover}")`;
+
+        keptHl.style.left = hlRect.left + 'px';
+        keptHl.style.top = hlRect.top + 'px';
+        keptHl.style.width = hlRect.width + 'px';
+        keptHl.style.height = hlRect.height + 'px';
+
+        const clT = document.getElementById('cl-title');
+        const clA = document.getElementById('cl-artist');
+        clT.textContent = song.title; clA.textContent = song.artist;
+        fitText(clT, window.innerWidth * 0.215, window.innerHeight * 0.0235, 12);
+        fitText(clA, window.innerWidth * 0.215, window.innerHeight * 0.014, 10);
+        document.getElementById('cl-lvl').textContent = d.level;
+        document.getElementById('cl-diff').textContent = d.key;
+
+        const cvEl = document.getElementById('song-cover-frame');
+        const cvCenterX = cvRect.left + cvRect.width / 2;
+        const cvCenterY = cvRect.top + cvRect.height / 2;
+        keptCv.style.width = cvEl.offsetWidth + 'px';
+        keptCv.style.height = cvEl.offsetHeight + 'px';
+        keptCv.style.left = (cvCenterX - cvEl.offsetWidth / 2) + 'px';
+        keptCv.style.top = (cvCenterY - cvEl.offsetHeight / 2) + 'px';
+        document.getElementById('cl-cover-img').src = song.cover;
+
+        credits.style.left = (hlRect.left + window.innerWidth * 0.02 - window.innerHeight * 0.04 * 0.2493) + 'px';
+        credits.style.top = (hlRect.bottom + window.innerHeight * 0.042) + 'px';
+        const chVal = document.getElementById('cl-charter-val');
+        const ilVal = document.getElementById('cl-illus-val');
+        chVal.textContent = song.charter; ilVal.textContent = song.illus;
+        fitText(chVal, window.innerWidth * 0.28, window.innerHeight * 0.021, 11);
+        fitText(ilVal, window.innerWidth * 0.28, window.innerHeight * 0.021, 11);
+
+        cChart.classList.remove('show');
+        cIllus.classList.remove('show');
+        tipEl.classList.remove('show');
+        loadBox.classList.remove('show');
+        tipEl.textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+
+        cl.classList.add('active');
+        startLoadingWipe(document.getElementById('cl-full'));
+
+        requestAnimationFrame(() => {
+          curtain.style.transition = 'clip-path 800ms var(--ease-in-out-cubic)';
+          curtain.style.clipPath = 'inset(0 0 0 0)';
+        });
+
+        setTimeout(() => { cChart.classList.add('show'); tipEl.classList.add('show'); loadBox.classList.add('show'); }, 850);
+        setTimeout(() => { cIllus.classList.add('show'); }, 1350);
+
+        state.chartExitTimer = setTimeout(() => finishChartLoading(), 2800);
+      }
+
+      function finishChartLoading() {
+        if (!state.chartLoadingActive) return;
+        clearTimeout(state.chartExitTimer);
+
+        const song = state.songList[state.curSongIdx];
+        const d = getDiffObj(song);
+        document.getElementById('play-hud-title').textContent = song.title;
+        document.getElementById('play-hud-diff').textContent = `${d.key} Lv.${d.level}`;
+        document.getElementById('play-hud-score').textContent = '0000000';
+        switchView('play');
+        renderPlayPlaceholder(song);
+
+        const group = document.getElementById('cl-slide-group');
+        group.style.transition = 'transform 950ms var(--ease-in-quart)';
+        group.style.transform = 'translateX(115vw)';
+
+        setTimeout(() => {
+          document.getElementById('chart-loading').classList.remove('active');
+          stopLoadingWipe();
+          state.chartLoadingActive = false;
+        }, 980);
+      }
+
+      function renderPlayPlaceholder(song) {
+        const cv = document.getElementById('sim-phi-canvas');
+        cv.width = window.innerWidth; cv.height = window.innerHeight;
+        const g = cv.getContext('2d');
+        g.fillStyle = '#050507'; g.fillRect(0, 0, cv.width, cv.height);
+        g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 3;
+        g.beginPath(); g.moveTo(0, cv.height * 0.78); g.lineTo(cv.width, cv.height * 0.78); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.5)';
+        g.font = '300 18px "Segoe UI", sans-serif';
+        g.textAlign = 'center';
+        g.fillText(`#sim-phi-canvas 舞台已就绪 — ${song.title} (按 Esc 暂停 / 点击左上角模拟结算)`, cv.width / 2, cv.height * 0.45);
+      }
+
+      /* ========================================================================
+         12. VIEW 4: 结算画面
+         ======================================================================== */
+      let resultRaf = null;
+      function makeGradeSvg(grade) {
+        // 成绩图形用美术资源里的 SVG（美术资源/成绩/*.svg → public/grades/）
+        const icon = window.__phiGradeIcon;
+        if (typeof icon === 'function') return icon(grade);
+        const isPhi = grade === 'φ';
+        const cTop = isPhi ? '#fff7ae' : '#93c5fd';
+        const cBot = isPhi ? '#f59e0b' : '#2563eb';
+        const glow = isPhi ? 'rgba(253,224,71,0.55)' : 'rgba(56,189,248,0.55)';
+        return `<svg viewBox="0 0 120 120">
+          <defs><linearGradient id="gGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${cTop}"/><stop offset="100%" stop-color="${cBot}"/></linearGradient></defs>
+          <text x="60" y="96" text-anchor="middle" font-size="108" font-weight="300" fill="url(#gGrad)" style="filter:drop-shadow(0 0 14px ${glow})">${grade}</text>
+        </svg>`;
+      }
+
+      function showResult(data = {}) {
+        const song = state.songList[state.curSongIdx];
+        const d = getDiffObj(song);
+        const score = data.score ?? 987450;
+        const best = data.best ?? d.score;
+        const diffVal = Math.max(0, score - best);
+        const acc = data.acc ?? 99.42;
+        const grade = data.grade ?? (score >= 1000000 ? 'φ' : score >= 960000 ? 'V' : score >= 920000 ? 'S' : 'A');
+
+        document.getElementById('res-cover-img').src = song.cover;
+        const rt = document.getElementById('res-song-title');
+        rt.textContent = song.title;
+        fitText(rt, window.innerHeight * 0.46, window.innerHeight * 0.028, 14);
+        document.getElementById('res-song-diff').textContent = `${d.key} Lv.${d.level}`;
+        document.getElementById('res-score').textContent = String(score).padStart(7, '0');
+        document.getElementById('res-new-best').textContent = `NEW BEST ${String(best).padStart(7, '0')} +${String(diffVal).padStart(7, '0')}`;
+        document.getElementById('res-combo').textContent = data.maxCombo ?? 642;
+        document.getElementById('res-acc').textContent = acc.toFixed(2) + '%';
+        document.getElementById('res-p').textContent = data.perfect ?? 635;
+        document.getElementById('res-g').textContent = data.good ?? 7;
+        document.getElementById('res-b').textContent = data.bad ?? 0;
+        document.getElementById('res-m').textContent = data.miss ?? 0;
+        document.getElementById('res-early').textContent = data.early ?? 4;
+        document.getElementById('res-late').textContent = data.late ?? 3;
+
+        const stamp = document.getElementById('res-grade-stamp');
+        stamp.innerHTML = makeGradeSvg(grade);
+        stamp.style.opacity = '0';
+        stamp.style.transform = 'scale(1.35)';
+
+        setBgStatic(song.cover);
+        switchView('result');
+
+        const els = [0, 1, 2, 3].map(i => document.getElementById('res-anim-' + i));
+        const delays = [0, 0, 180, 360];
+        const startX = window.innerWidth * 1.1;
+        els.forEach(el => { el.style.opacity = '1'; el.style.transform = `translateX(${startX}px)`; });
+
+        if (resultRaf) cancelAnimationFrame(resultRaf);
+        const t0 = performance.now();
+        function animResult(now) {
+          const elapsed = now - t0;
+          let active = false;
+
+          els.forEach((el, i) => {
+            const local = elapsed - delays[i];
+            if (local <= 0) {
+              el.style.transform = `translateX(${startX}px)`;
+              active = true;
+            } else if (local < 1500) {
+              const p = easeOutQuart(local / 1500);
+              el.style.transform = `translateX(${(startX * (1 - p)).toFixed(1)}px)`;
+              active = true;
+            } else {
+              el.style.transform = 'translateX(0px)';
+            }
+          });
+
+          if (elapsed >= 1800) {
+            const sp = Math.min(1, (elapsed - 1800) / 800);
+            const ep = easeInOutExpo(sp);
+            const scale = 1.35 - (1.35 - 0.80) * ep;
+            stamp.style.opacity = String(Math.min(1, sp * 3));
+            stamp.style.transform = `scale(${scale.toFixed(4)})`;
+            if (sp < 1) active = true;
+          } else {
+            active = true;
+          }
+
+          if (active) resultRaf = requestAnimationFrame(animResult);
+        }
+        resultRaf = requestAnimationFrame(animResult);
+      }
+
+      /* ========================================================================
+         13. VIEW 5: 全屏斜切设置页交互
+         ======================================================================== */
+      const settingsViewEl = document.getElementById('view-settings');
+      const tabSliderEl = document.getElementById('set-tab-slider');
+
+      function syncTabSliderPosition(idx) {
+        const isWide = idx !== 0;
+        const barWidthVw = isWide ? 76 : 39;
+        const singleTabWidthVw = barWidthVw / 4;
+        tabSliderEl.style.width = singleTabWidthVw + 'vw';
+        tabSliderEl.style.transform = `translateX(${(idx * 100).toFixed(2)}%)`;
+      }
+
+      function setSettingsTab(tabKey) {
+        const tabs = Array.from(document.querySelectorAll('.set-tab'));
+        const activeTab = tabs.find(t => t.dataset.tab === tabKey) || tabs[0];
+        const idx = parseInt(activeTab.dataset.idx, 10) || 0;
+
+        tabs.forEach(t => t.classList.toggle('active', t === activeTab));
+        document.querySelectorAll('.set-panel').forEach(p => p.classList.toggle('active', p.id === 'set-panel-' + tabKey));
+        settingsViewEl.classList.toggle('wide-mode', tabKey !== 'play');
+        syncTabSliderPosition(idx);
+      }
+
+      function openSettingsView() {
+        const fromView = state.view;
+        runSceneLoading(() => {
+          state.prevViewBeforeSettings = fromView;
+          syncModUI();
+          setSettingsTab('play');
+          switchView('settings');
+        });
+      }
+
+      function closeSettingsView() {
+        const targetView = state.prevViewBeforeSettings || 'chapter';
+        runSceneLoading(() => switchView(targetView));
+      }
+
+      document.getElementById('btn-chap-settings').onclick = openSettingsView;
+      document.getElementById('btn-song-settings').onclick = openSettingsView;
+      document.getElementById('btn-close-settings').onclick = closeSettingsView;
+
+      document.querySelectorAll('.set-tab').forEach(tab => {
+        tab.onclick = () => setSettingsTab(tab.dataset.tab);
+      });
+
+      function updateSettingSlider(key, val) {
+        if (key === 'offset') {
+          val = Math.round(Math.max(-300, Math.min(300, val)));
+          state.settings.offset = val;
+          document.getElementById('val-offset').textContent = val + 'ms';
+          document.getElementById('thumb-offset').style.left = ((val + 300) / 600 * 100) + '%';
+        } else if (key === 'notesize') {
+          val = Math.round(Math.max(0.8, Math.min(1.4, val)) * 100) / 100;
+          state.settings.notesize = val;
+          document.getElementById('val-notesize').textContent = val.toFixed(2) + 'x';
+          document.getElementById('thumb-notesize').style.left = ((val - 0.8) / 0.6 * 100) + '%';
+        } else if (key === 'bgdim') {
+          val = Math.round(Math.max(10, Math.min(100, val)));
+          state.settings.bgdim = val;
+          document.getElementById('val-bgdim').textContent = val + '%';
+          document.getElementById('thumb-bgdim').style.left = ((val - 10) / 90 * 100) + '%';
+          document.documentElement.style.setProperty('--bg-brightness', (val / 100).toFixed(2));
+        } else if (key === 'bgmvol') {
+          val = Math.round(Math.max(0, Math.min(100, val)));
+          state.settings.bgmvol = val;
+          document.getElementById('val-bgmvol').textContent = val + '%';
+          document.getElementById('thumb-bgmvol').style.left = val + '%';
+        }
+      }
+
+      document.getElementById('btn-offset-dec').onclick = () => updateSettingSlider('offset', state.settings.offset - 5);
+      document.getElementById('btn-offset-inc').onclick = () => updateSettingSlider('offset', state.settings.offset + 5);
+
+      document.querySelectorAll('.set-track').forEach(track => {
+        const applyPointer = e => {
+          const rect = track.getBoundingClientRect();
+          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          const min = parseFloat(track.dataset.min);
+          const max = parseFloat(track.dataset.max);
+          updateSettingSlider(track.dataset.slider, min + ratio * (max - min));
+        };
+        track.addEventListener('pointerdown', e => {
+          track.setPointerCapture(e.pointerId);
+          applyPointer(e);
+          const onMove = ev => applyPointer(ev);
+          const onUp = () => {
+            track.removeEventListener('pointermove', onMove);
+            track.removeEventListener('pointerup', onUp);
+          };
+          track.addEventListener('pointermove', onMove);
+          track.addEventListener('pointerup', onUp);
+        });
+      });
+
+      const swHitSound = document.getElementById('sw-hitsound');
+      swHitSound.onclick = () => {
+        state.settings.hitsound = !state.settings.hitsound;
+        swHitSound.classList.toggle('on', state.settings.hitsound);
+      };
+
+      let audioCtx = null;
+      function playPreviewHitSound() {
+        if (!state.settings.hitsound) return;
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(1180, audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(320, audioCtx.currentTime + 0.045);
+          gain.gain.setValueAtTime(0.28, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          osc.start(); osc.stop(audioCtx.currentTime + 0.055);
+        } catch (_) {}
+      }
+
+      document.getElementById('set-hit-test-area').addEventListener('pointerdown', () => {
+        playPreviewHitSound();
+        const noteEl = document.getElementById('set-note-preview');
+        noteEl.classList.add('hit');
+        setTimeout(() => noteEl.classList.remove('hit'), 110);
+      });
+
+      document.getElementById('btn-set-stat-diff').onclick = () => {
+        state.statDiffIdx = (state.statDiffIdx + 1) % STAT_DIFFS.length;
+        const st = STAT_DIFFS[state.statDiffIdx];
+        document.getElementById('set-stat-diff-lbl').textContent = st.key;
+        document.getElementById('set-st-clear').textContent = st.clear;
+        document.getElementById('set-st-fc').textContent = st.fc;
+        document.getElementById('set-st-phi').textContent = st.phi;
+      };
+
+      document.getElementById('btn-edit-profile').onclick = () => {
+        const curName = document.getElementById('up-name').textContent;
+        openModal('编辑玩家信息', `
+          <div class="modal-row"><span>当前昵称</span><input id="inp-new-name" value="${curName}" style="background:#1c1e22;border:1px solid rgba(255,255,255,0.25);color:#fff;padding:6px 10px;font-size:14px;"/></div>
+          <button id="btn-save-name" style="margin-top:12px;width:100%;height:36px;background:rgba(255,255,255,0.16);color:#fff;">保存昵称</button>
+        `);
+        document.getElementById('btn-save-name').onclick = () => {
+          const val = document.getElementById('inp-new-name').value.trim();
+          if (val) {
+            document.getElementById('up-name').textContent = val;
+            document.getElementById('set-acc-name').textContent = val;
+            showToast('昵称已更新');
+          }
+          document.getElementById('modal-box').classList.remove('open');
+        };
+      };
+
+      document.getElementById('btn-cloud-login').onclick = () => showToast('云存档接口已就绪，可在核心引擎中绑定账号服务');
+
+      const OTHER_INFO = {
+        audio: ['音频问题疑难解答', '<div class="modal-row"><span>若在蓝牙耳机下出现音频延迟，请在「游玩」设置中将谱面延时调至 +60ms ~ +140ms 区间，或使用有线耳机获得零延迟体验。</span></div>'],
+        tutorial: ['观看教学', '<div class="modal-row"><span>Tap（蓝键）在重合判定线时点击；Drag（黄键）只需接住无需抬手；Hold（长条）需持续按住直到末端；Flick（红键）向任意方向滑动即可判定。</span></div>'],
+        license: ['开源许可证', '<div class="modal-row"><span>Phigros-Web UI Prototype &amp; Sim-Phi Canvas Interface. 仅供学习与非商业谱面预览使用。</span></div>'],
+        privacy: ['隐私政策 / 用户协议', AGREEMENT_DETAIL_HTML]
+      };
+      document.querySelectorAll('.set-link-row').forEach(row => {
+        row.onclick = () => {
+          const item = OTHER_INFO[row.dataset.info];
+          if (item) openModal(item[0], item[1]);
+        };
+      });
+
+      function syncModUI() {
+        document.querySelectorAll('.mod-tab[data-mod]').forEach(btn => {
+          btn.classList.toggle('active', !!state.mods[btn.dataset.mod]);
+        });
+        document.querySelectorAll('.set-mod-card[data-set-mod]').forEach(card => {
+          const k = card.dataset.setMod;
+          const active = !!state.mods[k];
+          card.classList.toggle('active', active);
+          const sw = card.querySelector('.set-switch');
+          if (sw) sw.classList.toggle('on', active);
+        });
+      }
+
+      document.querySelectorAll('.mod-tab[data-mod]').forEach(btn => {
+        btn.onclick = () => {
+          const k = btn.dataset.mod;
+          state.mods[k] = !state.mods[k];
+          syncModUI();
+        };
+      });
+
+      document.querySelectorAll('.set-mod-card[data-set-mod]').forEach(card => {
+        card.onclick = () => {
+          const k = card.dataset.setMod;
+          state.mods[k] = !state.mods[k];
+          syncModUI();
+        };
+      });
+
+      /* ========================================================================
+         14. 其他常规事件绑定
+         ======================================================================== */
+      userCard.addEventListener('click', () => userCard.classList.toggle('collapsed'));
+      document.getElementById('btn-back-chapter').onclick = () => runSceneLoading(() => switchView('chapter'));
+      document.getElementById('btn-start-play').onclick = startChartLoading;
+      document.getElementById('btn-demo-result').onclick = () => showResult();
+      document.getElementById('btn-res-restart').onclick = startChartLoading;
+      document.getElementById('btn-res-next').onclick = () => runSceneLoading(() => switchView('song'));
+
+      document.getElementById('btn-pause').onclick = () => togglePause(true);
+      document.getElementById('btn-pause-resume').onclick = () => togglePause(false);
+      document.getElementById('btn-pause-restart').onclick = () => { togglePause(false); startChartLoading(); };
+      document.getElementById('btn-pause-quit').onclick = () => { togglePause(false); runSceneLoading(() => switchView('song')); };
+
+      function togglePause(open) {
+        state.paused = open;
+        document.getElementById('pause-overlay').classList.toggle('open', open);
+      }
+
+      window.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+          if (state.view === 'play') togglePause(!state.paused);
+          else if (state.view === 'settings') closeSettingsView();
+        }
+      });
+
+      document.getElementById('btn-cycle-diff').onclick = () => {
+        const song = state.songList[state.curSongIdx];
+        const keys = Object.keys(song.diffs);
+        const cur = keys.indexOf(getDiffObj(song).key);
+        state.curDiffKey = keys[(cur + 1) % keys.length];
+        buildSongRows();
+        renderSongListFrame(true);
+      };
+
+      document.getElementById('btn-sort').onclick = () => {
+        state.sortMode = (state.sortMode + 1) % SORT_MODES.length;
+        document.getElementById('sort-label').textContent = SORT_MODES[state.sortMode];
+        if (state.sortMode === 0) state.songList = [...SONGS];
+        else if (state.sortMode === 1) state.songList = [...SONGS].sort((a, b) => a.title.localeCompare(b.title));
+        else state.songList = [...SONGS].sort((a, b) => (parseInt(getDiffObj(b).level) || 0) - (parseInt(getDiffObj(a).level) || 0));
+        buildSongRows();
+        renderSongListFrame(true);
+      };
+
+      document.getElementById('btn-random').onclick = () => {
+        state.songTarget = Math.floor(Math.random() * state.songList.length);
+      };
+
+      document.getElementById('btn-import').onclick = () => showToast('谱面导入接口已就绪，请通过核心引擎挂载');
+      document.getElementById('btn-song-info').onclick = () => {
+        const s = state.songList[state.curSongIdx];
+        openModal('谱面信息', `
+          <div class="modal-row"><span>曲名</span><span>${s.title}</span></div>
+          <div class="modal-row"><span>曲师</span><span>${s.artist}</span></div>
+          <div class="modal-row"><span>谱师</span><span>${s.charter}</span></div>
+          <div class="modal-row"><span>画师</span><span>${s.illus}</span></div>
+        `);
+      };
+      document.getElementById('btn-song-ops').onclick = () => showToast('可在核心中绑定导出 / 删除谱面操作');
+
+      /* ========================================================================
+         15. 主循环
+         ======================================================================== */
+      let lastTs = performance.now();
+      function mainLoop(now) {
+        const dt = Math.min(0.05, (now - lastTs) / 1000);
+        lastTs = now;
+
+        if (particleCanvas.classList.contains('visible')) stepParticles(dt);
+
+        if (state.view === 'chapter') {
+          if (!state.chapDragging && Math.abs(state.chapVelX) > 0.1) {
+            state.chapScrollX += state.chapVelX;
+            state.chapVelX *= 0.90;
+          }
+          const { minX, maxX } = getChapterScrollBounds();
+          if (state.chapScrollX > maxX) { state.chapScrollX += (maxX - state.chapScrollX) * 0.2; state.chapVelX *= 0.5; }
+          if (state.chapScrollX < minX) { state.chapScrollX += (minX - state.chapScrollX) * 0.2; state.chapVelX *= 0.5; }
+          chapTrack.style.transform = `translateX(${state.chapScrollX.toFixed(1)}px)`;
+        }
+
+        if (state.view === 'song') {
+          if (!state.songDragging) {
+            if (Math.abs(state.songVel) > 0.004) {
+              state.songPos += state.songVel;
+              state.songVel *= 0.90;
+              state.songTarget = Math.max(0, Math.min(state.songList.length - 1, Math.round(state.songPos)));
+            } else {
+              state.songPos += (state.songTarget - state.songPos) * Math.min(1, dt * 11);
+            }
+          }
+          renderSongListFrame(false);
+        }
+
+        requestAnimationFrame(mainLoop);
+      }
+
+      /* ========================================================================
+         16. 公共桥接 API (window.PhigrosUI) & 初始化
+         ======================================================================== */
+      window.PhigrosUI = {
+        getCanvas: () => document.getElementById('sim-phi-canvas'),
+        setTitle: text => { document.getElementById('title-logo-text').textContent = text; },
+        setUserInfo: ({ name, rks, challenge, avatar } = {}) => {
+          if (name !== undefined) {
+            document.getElementById('up-name').textContent = name;
+            document.getElementById('set-acc-name').textContent = name;
+          }
+          if (rks !== undefined) {
+            document.getElementById('up-rks').textContent = rks;
+            document.getElementById('set-acc-rks').textContent = rks;
+          }
+          if (challenge !== undefined) document.getElementById('up-challenge').textContent = challenge;
+          if (avatar) {
+            document.getElementById('up-avatar').src = avatar;
+            document.getElementById('set-acc-avatar-img').src = avatar;
+          }
+        },
+        setChapters: arr => {
+          if (Array.isArray(arr)) {
+            CHAPTERS = arr;
+            state.chapExpanded = 0;
+            buildChapterCards();
+          }
+        },
+        setSongs: arr => {
+          if (Array.isArray(arr)) {
+            state.songList = arr;
+            state.songPos = Math.min(Math.max(0, arr.length - 1), 2);
+            state.songTarget = state.songPos;
+            state.songVel = 0;
+            buildSongRows();
+          }
+        },
+        onPlayStart: cb => { state.playCb = cb; },
+        finishChartLoading,
+        showResult,
+        skipIntro: () => {
+          clearBootTimers();
+          studioEl.classList.remove('active');
+          warnEl.classList.remove('active');
+          titleEl.classList.remove('active');
+          agreeOverlay.classList.remove('open');
+          switchView('chapter');
+        }
+      };
+
+      const initAv = makeAvatar();
+      document.getElementById('up-avatar').src = initAv;
+      document.getElementById('set-acc-avatar-img').src = initAv;
+      syncTabSliderPosition(0);
+      buildChapterCards();
+      buildSongRows();
+      startBootSequence();
+      requestAnimationFrame(mainLoop);
+    })();

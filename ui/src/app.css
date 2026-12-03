@@ -1,0 +1,32 @@
+/* UI 框架层的补充样式：只放「设计稿里没有、由框架动态生成」的元素 */
+
+.phiplay-player-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.phiplay-player-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.grade-svg {
+  max-height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.45));
+}
+
+.score-grade .grade-svg,
+#cur-grade .grade-svg,
+.res-grade .grade-svg {
+  height: 100%;
+  width: auto;
+}

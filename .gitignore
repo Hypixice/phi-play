@@ -7,3 +7,11 @@ dist/
 .DS_Store
 Thumbs.db
 .playwright-mcp/
+
+# UI 层构建产物与打包进 UI 的核心副本
+ui/node_modules/
+ui/dist/
+ui/public/engine/
+
+# 音效原始 WAV（体积大，仓库里只保留 ui/public/audio 下的 ogg）
+美术资源/音效/*.wav
