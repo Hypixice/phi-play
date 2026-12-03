@@ -6,6 +6,8 @@ on:
     paths:
       - 'engine/**'
       - 'chart-converter/**'
+      - 'ui/**'
+      - 'scripts/**'
       - 'package.json'
       - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
@@ -33,6 +35,7 @@ jobs:
         run: |
           npm --prefix chart-converter install --no-audit --no-fund
           npm --prefix engine install --no-audit --no-fund
+          npm --prefix ui install --no-audit --no-fund
 
       - name: 构建转换器
         run: npm --prefix chart-converter run build
@@ -43,11 +46,18 @@ jobs:
       - name: 契约测试
         run: npm test
 
+      - name: 把引擎产物拷进 UI
+        run: node scripts/bundle-ui.mjs
+
+      - name: 构建 UI
+        run: npm --prefix ui run build
+
       - name: 检查产物
         run: |
-          test -f engine/dist/index.html
-          test -f engine/dist/script-1.5.9.2.js
-          du -sh engine/dist
+          test -f ui/dist/index.html
+          test -f ui/dist/engine/index.html
+          test -f ui/dist/packs/phi-default.pack
+          du -sh ui/dist
 
       - uses: actions/configure-pages@v5
         with:
@@ -55,7 +65,7 @@ jobs:
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: engine/dist
+          path: ui/dist
 
   deploy:
     needs: build
