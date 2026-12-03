@@ -32,7 +32,7 @@ import { createPracticeTrack, formatPracticeTime } from '@/practice-ui';
 import { loadAsync } from 'jszip';
 import('./utils/reader-');
 window.parent.postMessage({ namespace: 'twphigros', type: 'event', event: 'hostModuleStart' }, '*');
-const meta = ['Phi\x67ros模拟器', version.split('.'), pubdate, lastupdate] as typeof self._i;
+const meta = ['PhiPlay', version.split('.'), pubdate, lastupdate] as typeof self._i;
 self._i = meta;
 // 版本指纹同样暴露到 window，方便从控制台或自动化脚本确认加载的是哪次构建。
 (self as unknown as { __twphigrosBuild?: { stamp: string; hash: string } }).__twphigrosBuild = { stamp: BUILD_STAMP, hash: BUILD_HASH };
@@ -789,13 +789,18 @@ function tintedEffectFrame(sprite: ScaledNote, color: string): HTMLCanvasElement
   return canvas;
 }
 
+/** 打击特效相对按键贴图的尺寸倍数。
+ * 特效帧会归一化到 8080 单位（和音符贴图同一坐标域），所以屏幕尺寸 = 8080 * noteScaleRatio * 本倍数。
+ * 旧实现用 `noteScaleRatio * 6.6` 乘上「帧的实际像素」，导致效果大小完全取决于资源包里 hit_fx 图集的原始尺寸：
+ * 占位图 256px 帧只有 ~23px，官方 3000px 单图却糊满屏幕。 */
+const HIT_FX_SIZE = 2.2;
 const hitImageList = new HitEvents({ // 存放点击特效
   updateCallback: (i: HitImage) => nowTimeMS >= i.time + i.duration,
   iterateCallback(i: HitImage) {
     const tick = (nowTimeMS - i.time) / i.duration;
     const { effects } = i;
     ctxfg.globalAlpha = 1;
-    ctxfg.setTransform(app.noteScaleRatio * 6.6, 0, 0, app.noteScaleRatio * 6.6, i.offsetX, i.offsetY); // 主效果略大于按键宽度
+    ctxfg.setTransform(app.noteScaleRatio * HIT_FX_SIZE, 0, 0, app.noteScaleRatio * HIT_FX_SIZE, i.offsetX, i.offsetY); // 主效果略大于按键宽度
     // ctxfg.rotate(i.rotation);
     {
       const frame = effects[Math.floor(tick * effects.length)] ?? effects[effects.length - 1];
@@ -1455,8 +1460,15 @@ const noteRender = {
     this.note[name] = new ScaledNote(img, scaleToUse, compacted);
     if (name === 'Tap') this.note.TapBad = new ScaledNote(await imgPainter(img, '#6c4343'), scale);
   },
-  async updateFX(img0: ImageBitmap, scale: number, limitX?: number, limitY?: number, hideParts = false, duration?: number): Promise<void> {
-    const hitRaw = await imgSplit(img0, limitX, limitY);
+  /** 载入打击特效图集。
+   * @param sizeScale 资源包 hitFxScale（默认 1），>=0.05 的倍数会被夹住防止糊屏
+   * @param limitX / limitY 单帧尺寸；不传则按 min(w, h) 当帧（单图或方形图集都成立）
+   * 关键：归一化必须按【单帧】宽度算，而不是整张图集宽度 —— 否则 5×5 图集的特效只有单图特效的 1/5。 */
+  async updateFX(img0: ImageBitmap, sizeScale = 1, limitX?: number, limitY?: number, hideParts = false, duration?: number): Promise<void> {
+    const frameX = Math.max(1, Math.floor(limitX ?? Math.min(img0.width, img0.height)));
+    const frameY = Math.max(1, Math.floor(limitY ?? frameX));
+    const scale = 8080 * Math.max(0.05, Math.min(8, sizeScale)) / frameX;
+    const hitRaw = await imgSplit(img0, frameX, frameY);
     const hitPerfect = hitRaw.map(async img => new ScaledNote(await imgShader(img, 'rgba(255,236,160,0.8823529)'), scale)); // #fce491,#ffeca0e1
     const hitGood = hitRaw.map(async img => new ScaledNote(await imgShader(img, 'rgba(180,225,255,0.9215686)'), scale)); // #9ed5f3,#b4e1ffeb
     img0.close();
@@ -1536,7 +1548,7 @@ window.addEventListener('load', (): void => {
     await fixme(raw, res);
     await Promise.all(entries.map(async i => noteRender.update(i, res[i] as ImageBitmap, 8080 / (((res[i] as ImageBitmap | undefined)?.width) || Number(raw.image[i].split('|')[1])))));
     // for (const entry of entries) await noteRender.update(entry, res[entry], 8080 / raw.image[entry].split('|')[1]);
-    await noteRender.updateFX(res.HitFXRaw, 8080 / Number(raw.image.HitFXRaw.split('|')[1]));
+    await noteRender.updateFX(res.HitFXRaw, 1);
     res.NoImageBlack = await createImageBitmap(new ImageData(new Uint8ClampedArray(4).fill(0), 1, 1));
     res.NoImageWhite = await createImageBitmap(new ImageData(new Uint8ClampedArray(4).fill(255), 1, 1));
     res.JudgeLineMP = await imgShader(res.JudgeLine, '#feffa9');
@@ -5436,14 +5448,21 @@ const applyPackResources = async(buffer: ArrayBuffer): Promise<{ warnings: reado
     }
     staged.HitFXRaw = hitFxImage;
     const audioNames = [['click.ogg', 'HitSong0'], ['drag.ogg', 'HitSong1'], ['flick.ogg', 'HitSong2']] as const;
-    for (const [filename, resourceName] of audioNames) staged[resourceName] = await audio.decode(await requiredPackFile(zip, filename));
     const warnings = ['资源包中的 ending.ogg、proceed.png、retry.png 未映射（没有对应的 SimPhi 语义）'];
+    // 打击音效是可选资源：很多皮肤包只提供贴图（音效由播放器/宿主提供），缺了就沿用当前音效。
+    const missingAudio: string[] = [];
+    for (const [filename, resourceName] of audioNames) {
+      const file = zip.file(filename);
+      if (file == null) { missingAudio.push(filename); continue; }
+      staged[resourceName] = await audio.decode(await file.async('arraybuffer'));
+    }
+    if (missingAudio.length > 0) warnings.push(`资源包缺少 ${missingAudio.join('、')}，沿用当前打击音效`);
     if (info.includes('shader')) warnings.push('资源包声明了 shader，但嵌入式 SimPhi 不支持 shader 资源');
     for (const name of ['Tap', 'TapHL', 'Drag', 'DragHL', 'HoldHead', 'HoldHeadHL', 'Hold', 'HoldHL', 'HoldEnd', 'HoldEndHL', 'Flick', 'FlickHL']) {
       const image = staged[name] as ImageBitmap;
       await noteRender.update(name, image, 8080 / image.width);
     }
-    await noteRender.updateFX(await createImageBitmap(hitFxImage), 8080 * hitFxScale / (hitFx[0] * 256), hitFxImage.width / hitFx[0], hitFxImage.height / hitFx[1]);
+    await noteRender.updateFX(await createImageBitmap(hitFxImage), hitFxScale, hitFxImage.width / hitFx[0], hitFxImage.height / hitFx[1]);
     for (const [name, value] of Object.entries(staged)) res[name] = value;
     return { warnings };
   } catch (error) {
@@ -5451,6 +5470,55 @@ const applyPackResources = async(buffer: ArrayBuffer): Promise<{ warnings: reado
     throw error;
   }
 };
+
+// ---- 资源包上传（独立 H5 用；Tw 宿主走 RPC setResourcePack）----
+// 支持 PhiPack 目录结构：info.yml + click/click_mh/drag/drag_mh/flick/flick_mh/hold/hold_mh(.png)
+// + hit_fx.png（可选 hitFx / hitFxScale / holdAtlas / holdAtlasMH 字段）+ click/drag/flick.ogg。
+let appliedPackName = '';
+function installPackUploader(): void {
+  const input = document.getElementById('pack-file') as HTMLInputElement | null;
+  const status = document.getElementById('pack-status');
+  const label = document.getElementById('uploader-pack');
+  if (input == null || status == null) return;
+  const setStatus = (text: string, state?: 'ok' | 'error' | 'busy'): void => {
+    status.textContent = text;
+    if (state == null) delete status.dataset.state;
+    else status.dataset.state = state;
+  };
+  input.addEventListener('change', () => {
+    const file = input.files == null ? null : input.files[0];
+    input.value = ''; // 允许连续上传同一个文件
+    if (file == null) return;
+    setStatus(`正在应用：${file.name}`, 'busy');
+    label?.classList.add('disabled');
+    void (async() => {
+      try {
+        await resourceInitialization;
+        const result = await applyPackResources(await file.arrayBuffer());
+        appliedPackName = file.name.replace(/\.[^.]+$/, '');
+        result.warnings.forEach(warning => sendWarning(warning));
+        setStatus(`皮肤：${appliedPackName}${result.warnings.length > 0 ? `（${result.warnings.length} 条提示，见日志）` : ''}`, 'ok');
+        sendText('资源包已应用，重新上传谱面即可生效');
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        sendError(`资源包应用失败：${Utils.escapeHTML(message)}`);
+        setStatus(`皮肤：${appliedPackName || '内置贴图'}（本次失败：${message}）`, 'error');
+      } finally {
+        label?.classList.remove('disabled');
+      }
+    })();
+  });
+}
+installPackUploader();
+
+// 开始播放时把舞台滚进视野（控制面板在手机上会占满一屏，不滚过去看不到谱面）
+$id('btn-play').addEventListener('click', () => {
+  setTimeout(() => {
+    const stage = document.getElementById('stage');
+    if (stage != null && stage.offsetParent !== null) stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, 400);
+});
+
 const rpcPayloadString = (payload: Readonly<Record<string, unknown>>, key: string): string => {
   const value = payload[key];
   if (typeof value !== 'string' || value.trim() === '') throw new Error(`RPC 参数无效：${key}`);

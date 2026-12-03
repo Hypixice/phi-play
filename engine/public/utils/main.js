@@ -209,16 +209,16 @@ self.Utils = Utils; // export for iOS 14- qwq
 // 拒绝就跳 /403.html；非本地端口时还会注入一个 debugger 死循环反调试。
 // 本仓库部署在自己的域名（GitHub Pages）下，这两个跳转目标并不存在，会直接把页面甩去 404，
 // 反调试循环也会让打开 devtools 的浏览器卡死，因此整段移除，只保留标题/信息填充与 .main 显示。
+// PhiPlay 改动：标题/署名改为本项目品牌，署名（上游作者）放进 .info 与页脚，满足 GPL 的署名要求。
 Utils.lazyload(() => {
   if (self.__TWPHIGROS_EMBEDDED_HOST__ || /^(?:data|blob):$/.test(location.protocol)) return undefined;
-  const fd = Utils.formatDate(navigator.language);
-  const d = 'lchz\x683\x3473';
-  const w = `作者：<a style="text-decoration:underline"target="_blank"href="https://github.com/lchz\x683\x3473">${d}</a>`;
+  const upstream = 'lchz\x683\x3473';
+  const appVersion = (document.querySelector('meta[name="app-version"]') || {}).content || '';
+  const versionTag = appVersion === '' ? '' : `v${appVersion}`;
+  const attribution = `引擎基于 <a style="text-decoration:underline" target="_blank" rel="noopener" href="https://github.com/sim-phi/sim-phi">sim-phi</a>，原始实现 © 2020-2024 <a style="text-decoration:underline" target="_blank" rel="noopener" href="https://github.com/${upstream}">${upstream}</a>（GPL-3.0）`;
+  document.title = 'PhiPlay — 在浏览器里打 Phigros 谱面';
   for (const i of document.querySelectorAll('.main')) i.style.display = 'block';
-  if (typeof self._i === 'undefined' || self._i.length !== 4) return undefined;
-  document.title = `${self._i[0]} - ${d}制作`;
-  for (const i of document.querySelectorAll('.title')) i.innerHTML = `${self._i[0]}&nbsp;<small>v${self._i[1].join('.')}</small>`;
-  for (const i of document.querySelectorAll('.info')) i.innerHTML = `${w}&nbsp;(${fd(self._i[2])}制作)<br><br>最后更新于${fd(self._i[3])}`;
-  for (const i of document.querySelectorAll('.main')) i.style.display = 'block';
+  for (const i of document.querySelectorAll('.title')) i.innerHTML = `PhiPlay${appVersion === '' ? '' : `&nbsp;<small>${versionTag}</small>`}`;
+  for (const i of document.querySelectorAll('.info')) i.innerHTML = `${attribution}<br>PhiPlay ${versionTag} · 纯网页谱面播放器 · 以 GPL-3.0-only 开源发布`;
   return undefined;
 });

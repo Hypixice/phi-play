@@ -1,0 +1,577 @@
+/* PhiPlay 品牌样式
+ * 只做"外观"，不改任何 DOM 契约：index.html 里的 id / class 行为与上游一致，
+ * 引擎 JS（src/index.ts）通过 $id() 直接取元素、切换 .disabled / .fade，样式层不要依赖结构。
+ * 加载顺序：utils/style.css → style.css（引擎自带）→ 本文件，所以这里的规则负责覆盖前两者。
+ */
+
+:root {
+  --pp-bg: #0a0a11;
+  --pp-bg-2: #12121c;
+  --pp-panel: rgba(255, 255, 255, 0.045);
+  --pp-panel-strong: rgba(255, 255, 255, 0.075);
+  --pp-line: rgba(255, 255, 255, 0.09);
+  --pp-text: #ececf5;
+  --pp-muted: #9aa0b8;
+  --pp-accent: #8a7bff;
+  --pp-accent-2: #3fe0ff;
+  --pp-danger: #ff6b81;
+  --pp-warn: #ffc65c;
+  --pp-ok: #62e6a6;
+  --pp-radius: 14px;
+}
+
+body {
+  background:
+    radial-gradient(900px 520px at 12% -8%, rgba(138, 123, 255, 0.20), transparent 60%),
+    radial-gradient(820px 480px at 92% 4%, rgba(63, 224, 255, 0.14), transparent 62%),
+    var(--pp-bg);
+  color: var(--pp-text);
+  text-align: center;
+  min-height: 100vh;
+}
+
+.index {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  min-height: 100vh;
+  gap: 0;
+}
+
+.main {
+  /* 仍由 utils/main.js 在资源就绪后置为 block */
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 34px 20px 8px;
+  box-sizing: border-box;
+}
+
+/* ---------- 头部 ---------- */
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: linear-gradient(150deg, rgba(138, 123, 255, 0.22), rgba(63, 224, 255, 0.10));
+  border: 1px solid var(--pp-line);
+  box-shadow: 0 10px 30px rgba(80, 70, 220, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.brand-mark svg {
+  width: 34px;
+  height: 34px;
+  display: block;
+}
+
+.brand-text {
+  text-align: left;
+}
+
+.title {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--pp-text);
+  background: linear-gradient(96deg, #ffffff 8%, #c9c4ff 46%, #8ef0ff 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.title small {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--pp-muted);
+  -webkit-text-fill-color: var(--pp-muted);
+  vertical-align: middle;
+}
+
+.tagline {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--pp-muted);
+  letter-spacing: 0.02em;
+}
+
+.info {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--pp-muted);
+}
+
+.info a {
+  color: var(--pp-accent-2);
+}
+
+.profile {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  line-height: 1.85;
+  color: #b9bed4;
+}
+
+.profile b {
+  color: #e6e9f7;
+  font-weight: 600;
+}
+
+/* ---------- 控制卡片 ---------- */
+.panel {
+  background: linear-gradient(180deg, var(--pp-panel-strong), var(--pp-panel));
+  border: 1px solid var(--pp-line);
+  border-radius: 18px;
+  padding: 16px 18px 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(10px);
+  text-align: center;
+}
+
+.panel-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.panel-row + .panel-row {
+  margin-top: 8px;
+}
+
+.actions#uploader,
+#uploader {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+#uploader-select {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.pack-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pack-status {
+  font-size: 12px;
+  color: var(--pp-muted);
+  max-width: 22em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pack-status[data-state='ok'] {
+  color: var(--pp-ok);
+}
+
+.pack-status[data-state='error'] {
+  color: var(--pp-danger);
+}
+
+.pack-status[data-state='busy'] {
+  color: var(--pp-warn);
+}
+
+/* ---------- 按钮 ---------- */
+.panel input[type='button'],
+.panel button,
+.panel label#uploader-pack,
+.panel label[for='pack-file'] {
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--pp-line);
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--pp-text);
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.panel input[type='button']:hover,
+.panel button:hover,
+.panel label#uploader-pack:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.panel input[type='button']:active,
+.panel button:active {
+  transform: translateY(1px);
+}
+
+.panel input[type='button'].primary,
+.panel input[type='button']#uploader-upload,
+.panel input[type='button']#btn-play {
+  border: 1px solid transparent;
+  background: linear-gradient(120deg, #7b6bff, #3bcdff);
+  color: #0b0b14;
+  font-weight: 700;
+  box-shadow: 0 10px 26px rgba(96, 96, 255, 0.32);
+}
+
+.panel input[type='button'].primary:hover,
+.panel input[type='button']#uploader-upload:hover,
+.panel input[type='button']#btn-play:hover {
+  filter: brightness(1.08);
+}
+
+.panel label#uploader-pack {
+  display: inline-flex;
+  align-items: center;
+  border-style: dashed;
+  border-color: rgba(138, 123, 255, 0.55);
+  color: #cfcaff;
+}
+
+#uploader-file,
+#uploader-dir {
+  font-size: 13px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--pp-line);
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--pp-text);
+  cursor: pointer;
+}
+
+#uploader-file:hover,
+#uploader-dir:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.secondary-row {
+  margin-top: 12px !important;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+/* ---------- 参数区 ---------- */
+#select {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 覆盖 utils/style.css 的 `#select div { display:inline-block }` */
+#select div,
+#select label {
+  display: flex;
+  align-items: center;
+}
+
+.fields {
+  display: flex !important;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.field {
+  flex: 1 1 168px;
+  min-width: 0;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  text-align: left;
+}
+
+.field.narrow {
+  flex: 0 1 118px;
+}
+
+.field > span {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--pp-muted);
+  white-space: nowrap;
+}
+
+.field > select,
+.field > input.input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#select select,
+#select input.input,
+#select input[type='number'] {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--pp-text);
+  background: rgba(10, 10, 18, 0.72);
+  border: 1px solid var(--pp-line);
+  border-radius: 8px;
+  padding: 7px 8px;
+  outline: none;
+  max-width: 100%;
+}
+
+#select select:focus,
+#select input.input:focus,
+#select input[type='number']:focus {
+  border-color: rgba(138, 123, 255, 0.75);
+  box-shadow: 0 0 0 3px rgba(138, 123, 255, 0.16);
+}
+
+#select select option {
+  background: #12121c;
+  color: var(--pp-text);
+}
+
+.toggles {
+  display: flex !important;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  padding-top: 2px;
+}
+
+.toggles > div {
+  display: inline-flex !important;
+  align-items: center;
+}
+
+.toggles label {
+  font-size: 12.5px;
+  color: #cfd3e6;
+  cursor: pointer;
+  display: inline-flex !important;
+  align-items: center;
+}
+
+input[type='checkbox'] + label::before,
+input[type='radio'] + label::before {
+  color: var(--pp-accent-2);
+}
+
+.play-row {
+  display: flex !important;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.status {
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--pp-muted);
+  min-height: 1.4em;
+}
+
+.status strong,
+#msg-out {
+  font-weight: 500;
+  color: var(--pp-muted);
+}
+
+.status strong.error,
+strong.error {
+  color: var(--pp-danger);
+}
+
+strong.warning {
+  color: var(--pp-warn);
+}
+
+strong.accept {
+  color: var(--pp-ok);
+}
+
+/* ---------- 舞台 ---------- */
+/* 未载入谱面时画布带 .fade（visibility:hidden），此时整块舞台收起，避免顶出一个空块。 */
+#stage:has(canvas.fade) {
+  display: none;
+}
+
+#stage {
+  margin: 18px auto 0;
+  border-radius: var(--pp-radius);
+  overflow: hidden;
+  background-color: rgba(0, 0, 0, 0.35);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  max-width: 100%;
+}
+
+#stage canvas {
+  display: block;
+  max-width: 100%;
+}
+
+/* ---------- 覆盖层（资源管理 / 更多设置） ---------- */
+.cover-view.cover-view {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  background: rgba(8, 8, 14, 0.94);
+  backdrop-filter: blur(12px);
+  color: var(--pp-text);
+  padding: 18px;
+  box-sizing: border-box;
+}
+
+.cover-view .view-nav {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--pp-line);
+}
+
+.cover-view .view-nav a {
+  font-size: 13px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--pp-line);
+  color: var(--pp-text);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.cover-view .view-content {
+  flex: 1;
+  overflow: auto;
+  padding: 16px 8px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.cover-view .view-content a {
+  color: var(--pp-accent-2);
+}
+
+/* ---------- 页脚 ---------- */
+.footer {
+  margin: auto 0 0;
+  padding: 26px 20px 30px;
+  font-size: 12px;
+  line-height: 1.9;
+  color: #7f859c;
+}
+
+.footer p {
+  margin: 0;
+}
+
+.footer p + p {
+  margin-top: 2px;
+  color: #666b80;
+}
+
+.footer a {
+  color: var(--pp-accent-2);
+}
+
+/* ---------- 状态类：保持上游语义 ---------- */
+.disabled {
+  opacity: 0.32;
+  pointer-events: none;
+  filter: saturate(0.5);
+}
+
+.fade {
+  opacity: 0 !important;
+  visibility: hidden;
+}
+
+/* ---------- 内嵌（Tw 壳）模式：贴满窗口 ---------- */
+body.embedded .main {
+  max-width: none;
+  padding: 0;
+}
+
+body.embedded .hero,
+body.embedded .panel,
+body.embedded .footer {
+  display: none;
+}
+
+body.embedded #stage {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* ---------- 窄屏 ---------- */
+@media (max-width: 640px) {
+  .main {
+    padding: 22px 12px 6px;
+  }
+
+  .title {
+    font-size: 24px;
+  }
+
+  .brand-mark {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+  }
+
+  .brand-mark svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .panel {
+    padding: 12px 12px 14px;
+    border-radius: 15px;
+  }
+
+  .field {
+    flex: 1 1 100%;
+  }
+
+  .field.narrow {
+    flex: 1 1 calc(50% - 5px);
+  }
+
+  .panel input[type='button'],
+  .panel button,
+  #uploader-file,
+  #uploader-dir,
+  .panel label#uploader-pack {
+    padding: 9px 12px;
+  }
+
+  .pack-status {
+    max-width: 100%;
+  }
+}

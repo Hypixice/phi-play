@@ -66,7 +66,12 @@ test('flip RPC reuses the existing X/Y mirror selector', () => {
 });
 
 test('main hit effect is slightly larger than the note scale', () => {
-  assert.match(source, /app\.noteScaleRatio \* 6\.6/);
+  // 特效屏幕尺寸 = 单帧像素 × 归一化系数 × 音符缩放。归一化按【单帧】宽度算，
+  // 否则竖向图集（如内置占位图 256×7680）只得到 1/30 的尺寸，真图集又会糊屏。
+  assert.match(source, /const HIT_FX_SIZE = 2\.2;/);
+  assert.match(source, /app\.noteScaleRatio \* HIT_FX_SIZE/);
+  assert.match(source, /const frameX = Math\.max\(1, Math\.floor\(limitX \?\? Math\.min\(img0\.width, img0\.height\)\)\);/);
+  assert.match(source, /const scale = 8080 \* Math\.max\(0\.05, Math\.min\(8, sizeScale\)\) \/ frameX;/);
 });
 
 test('hold atlas head and end use compact alignment and quality four is higher resolution', () => {
