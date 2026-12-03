@@ -1,0 +1,36 @@
+{
+  "name": "sim-phi-vite",
+  "private": true,
+  "version": "1.5.9.2",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/stamp.js && tsc && vite build && node scripts/build.js",
+    "preview": "vite preview",
+    "eslint:check": "eslint src",
+    "eslint:format": "eslint --fix src"
+  },
+  "dependencies": {
+    "@sim-phi/extends": "file:../chart-converter",
+    "jszip": "^3.10.1",
+    "md5": "^2.3.0",
+    "stackblur-canvas": "^2.7.0"
+  },
+  "devDependencies": {
+    "@babel/plugin-transform-nullish-coalescing-operator": "^7.25.9",
+    "@eslint/js": "^9.13.0",
+    "@rollup/plugin-babel": "^6.0.4",
+    "@rollup/plugin-terser": "^0.4.4",
+    "@stylistic/eslint-plugin": "^2.10.0",
+    "@types/eslint": "^9.6.1",
+    "@types/md5": "^2.3.5",
+    "@types/prompts": "^2.4.9",
+    "eslint": "^9.13.0",
+    "globals": "^15.11.0",
+    "picocolors": "^1.1.1",
+    "prompts": "^2.4.2",
+    "typescript": "^5.6.3",
+    "typescript-eslint": "^8.12.2",
+    "vite": "^5.4.10"
+  }
+}

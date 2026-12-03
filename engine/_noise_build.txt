@@ -1,0 +1,270 @@
+let noiseMaskKey = '';
+interface NoiseMaskGroup {
+  /** uMasks 源：channel 由 buildNoiseGroup 决定（active/ready 用 R，disabled 用 A） */
+  canvas: HTMLCanvasElement;
+  /** 与 canvas 同尺寸的覆盖率剪影（render 的 clip 用） */
+  clip: HTMLCanvasElement;
+  w: number;
+  h: number;
+}
+interface NoiseMaskSet {
+  active: NoiseMaskGroup | null;
+  ready: NoiseMaskGroup | null;
+  disabled: NoiseMaskGroup | null;
+  w: number;
+  h: number;
+}
+let noiseMaskCache: NoiseMaskSet | null = null;
+/** 15Hz 重建遮罩（画布合成 + 位移 warp + 膨胀 + getImageData 很贵，逐帧重建会掉帧） */
+let noiseTrace = 'none';
+function buildNoiseMaskCached(): NoiseMaskSet | null {
+  const key = Math.floor(timeChart * 30) + '|' + canvasfg.width + 'x' + canvasfg.height + '|' + noiseAreas.length;
+  if (key === noiseMaskKey) return noiseMaskCache;
+  noiseMaskKey = key;
+  noiseMaskCache = buildNoiseMask();
+  noiseTrace = key + '|vis=' + noiseAreas.filter(a => a.visible(timeChart)).length + '|' + (noiseMaskCache == null ? 'null' : noiseMaskCache.w + 'x' + noiseMaskCache.h);
+  return noiseMaskCache;
+}
+
+interface NoisePool {
+  union: HTMLCanvasElement;
+  subtract: HTMLCanvasElement;
+  warp: HTMLCanvasElement;
+  clip: HTMLCanvasElement;
+  mask: HTMLCanvasElement;
+}
+const noisePool: Record<string, NoisePool> = {};
+function noisePoolFor(name: string): NoisePool {
+  let pool = noisePool[name];
+  if (pool == null) {
+    pool = {
+      union: document.createElement('canvas'),
+      subtract: document.createElement('canvas'),
+      warp: document.createElement('canvas'),
+      clip: document.createElement('canvas'),
+      mask: name === 'active' ? noiseMaskCanvas : document.createElement('canvas')
+    };
+    noisePool[name] = pool;
+  }
+  return pool;
+}
+
+function noiseReadAlpha(canvas: HTMLCanvasElement, w: number, h: number): Uint8ClampedArray {
+  const ctx = canvas.getContext('2d');
+  return ctx == null ? new Uint8ClampedArray(w * h * 4) : ctx.getImageData(0, 0, w, h).data;
+}
+
+/**
+ * 官方 BlockCompose_program_0.glsl:38-57：遮罩不是"抖动"出来的，而是把并集按 _DisplaceMap 的
+ * **向量位移场**重采样后相减。位移幅度 0.1 UV（材质 6），这里逐像素 warp 出来。
+ * 效果 = 边缘大幅撕裂/参差（原版观感）；旧实现按随机二值抖动，只会得到规则的细锯齿。
+ */
+function warpNoiseCoverage(base: Uint8ClampedArray, w: number, h: number, target: CanvasRenderingContext2D): Uint8ClampedArray {
+  const image = target.createImageData(w, h);
+  const data = image.data;
+  if (noiseDisplaceTex == null) {
+    // 贴图没就绪时先照抄（避免开机第一帧没有噪域）
+    for (let i = 0; i < w * h; i++) data[i * 4 + 3] = base[i * 4 + 3];
+    target.putImageData(image, 0, 0);
+    return data;
+  }
+  // compose 用的时间/速度/方向：_BlockTime.x = time/20、_DisplaceSpeed 1.5、dir = normalize(1,1)
+  const bt = (timeBgm / 20) * 1.5;
+  const dirX = 0.70710678, dirY = 0.70710678;
+  const perpX = -dirY, perpY = dirX;
+  // 材质 6（compose）的 _DisplaceMap_ST = (2.13, 1.02)、_DisplaceStrength = 0.1
+  const stx = 2.13, sty = 1.02, strength = 0.1;
+  for (let y = 0; y < h; y++) {
+    const v = (y + 0.5) / h;
+    for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / w;
+      const n1 = sampleNoiseDisplace(u * stx + dirX * bt, v * sty + dirY * bt) - 0.5;
+      const n2 = sampleNoiseDisplace(u * stx + perpX * bt, v * sty + perpY * bt) - 0.5;
+      const ox = (dirX * n1 + perpX * n2) * strength;
+      const oy = (dirY * n1 + perpY * n2) * strength;
+      // 位移后按最近邻取原始遮罩（官方 mask RT 是 NEAREST）
+      let sx = Math.round((u + ox) * w - 0.5);
+      let sy = Math.round((v + oy) * h - 0.5);
+      if (sx < 0) sx = 0; else if (sx >= w) sx = w - 1;
+      if (sy < 0) sy = 0; else if (sy >= h) sy = h - 1;
+      data[(y * w + x) * 4 + 3] = base[(sy * w + sx) * 4 + 3];
+    }
+  }
+  target.putImageData(image, 0, 0);
+  return data;
+}
+
+/**
+ * 把满足 phases 的噪域合成一张遮罩：normal 取并集、isSubtract 之间用 'xor' 叠成**奇偶**
+ * （两块重叠 = 抵消），再与普通区域整体 'xor' —— 与 PhiraiAd blocked() 的 (a ^ b) && (c ^ d) 同构；
+ * 旧实现用 destination-out 做集合差，双重反转时画面与判定对不上。
+ *
+ * 官方三态各有自己的遮罩：active 走位移 compose，ready 也合成但变体里不做位移，
+ * disabled 由独立程序按 A 通道读（因此这里把覆盖率写进 alpha 而不是 R）。
+ */
+function buildNoiseGroup(name: string, phases: number[], w: number, h: number, aspect: number, warp: boolean, alphaChannel: boolean): NoiseMaskGroup | null {
+  const pool = noisePoolFor(name);
+  const union = noisePrepare(pool.union, w, h);
+  const subtract = noisePrepare(pool.subtract, w, h);
+  const maskCtx = noisePrepare(pool.mask, w, h);
+  const clipCtx = noisePrepare(name === 'active' ? noiseRaggedCanvas : pool.clip, w, h);
+  const warpCtx = noisePrepare(pool.warp, w, h);
+  if (union == null || subtract == null || maskCtx == null || clipCtx == null || warpCtx == null) return null;
+
+  const t = timeBgm; // 官谱：噪域用音乐时间
+  let drawn = 0;
+  let subtractDrawn = 0;
+  for (const area of noiseAreas) {
+    if (!area.visible(t)) continue;
+    if (!phases.includes(noisePhase(area, t))) continue;
+    const pose = area.pose(t, aspect);
+    if (Math.abs(pose.size.x) < 1e-4 || Math.abs(pose.size.y) < 1e-4) continue;
+    const fade = noiseFade(area, t);
+    if (fade <= 0.01) continue;
+    const rawW = (Math.abs(pose.size.x) / (10 * aspect)) * w;
+    const rawH = (Math.abs(pose.size.y) / 10) * h;
+    if (rawW < 0.3 || rawH < 0.3) continue;
+    const pw = Math.max(2, rawW);
+    const ph = Math.max(2, rawH);
+    // 走谱面自己的映射（matX/matY），这样 setFlip 翻转时噪域会跟着谱面一起翻
+    const px = (app.matX((pose.center.x / (10 * aspect)) + 0.5) / canvasfg.width) * w;
+    const py = (app.matY(0.5 + pose.center.y / 10) / canvasfg.height) * h;
+    const target = area.isSubtract ? subtract : union;
+    target.globalCompositeOperation = area.isSubtract ? (subtractDrawn === 0 ? 'copy' : 'xor') : 'source-over';
+    target.globalAlpha = fade;
+    target.fillStyle = '#fff';
+    target.save();
+    target.translate(px, py);
+    target.rotate(noiseAngleRadians(pose.angle));
+    target.fillRect(-pw / 2, -ph / 2, pw, ph);
+    target.restore();
+    if (area.isSubtract) subtractDrawn++; else drawn++;
+    if (drawn + subtractDrawn > 4000) break; // 极端谱面兜底
+  }
+  if (subtractDrawn > 0) {
+    union.globalCompositeOperation = 'xor';
+    union.globalAlpha = 1;
+    union.drawImage(pool.subtract, 0, 0);
+  }
+  union.globalCompositeOperation = 'source-over';
+  union.globalAlpha = 1;
+  if (drawn === 0 && subtractDrawn === 0) return null;
+
+  const basePixels = noiseReadAlpha(pool.union, w, h);
+  const pixels = warp ? warpNoiseCoverage(basePixels, w, h, warpCtx) : basePixels;
+  const clipImage = clipCtx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) clipImage.data[i * 4 + 3] = pixels[i * 4 + 3];
+  clipCtx.putImageData(clipImage, 0, 0);
+
+  const maskImage = maskCtx.createImageData(w, h);
+  for (let i = 0; i < maskImage.data.length; i += 4) {
+    if (alphaChannel) {
+      // disabled：官方 uLayer==0 分支读 uMasks.a（DisabledBlock_program_0）
+      maskImage.data[i] = 0;
+      maskImage.data[i + 3] = pixels[i + 3];
+    } else {
+      maskImage.data[i] = pixels[i + 3];
+      maskImage.data[i + 3] = 255;
+    }
+  }
+  maskCtx.putImageData(maskImage, 0, 0);
+  return { canvas: pool.mask, clip: name === 'active' ? noiseRaggedCanvas : pool.clip, w, h };
+}
+
+/** Active 的外轮廓描边 + 5 环外发光（官方只对 active 做：render.rs:1597-1642） */
+function buildNoiseEdgeGlow(w: number, h: number): void {
+  // 官方 edge/glow RT = native/4（本实现里 = 遮罩的 2 倍分辨率）。
+  // 逐像素 warp 已经在 1/8 分辨率做完，这里只把参差遮罩按 NEAREST 放大后在更高分辨率上膨胀，
+  // 既能保住 4px 一格的描边粗细，又不用在 4 倍像素上重算位移场（旧实现掉帧的主因）。
+  const ew = w * NOISE_EDGE_SCALE;
+  const eh = h * NOISE_EDGE_SCALE;
+  const edgeSource = noisePrepare(noiseEdgeSourceCanvas, ew, eh);
+  if (edgeSource == null) return;
+  edgeSource.imageSmoothingEnabled = false;
+  edgeSource.drawImage(noiseRaggedCanvas, 0, 0, ew, eh);
+
+  // 2) 边框：对参差遮罩膨胀 1 格后减去自身
+  const rimDilate = noisePrepare(noiseRimDilateCanvas, ew, eh);
+  const rimCtx = noisePrepare(noiseRimCanvas, ew, eh);
+  if (rimDilate == null || rimCtx == null) return;
+  noiseDilate(rimDilate, noiseEdgeSourceCanvas, 1, ew, eh);
+  const rimDilatePixels = noiseReadAlpha(noiseRimDilateCanvas, ew, eh);
+  const solidPixels = noiseReadAlpha(noiseEdgeSourceCanvas, ew, eh);
+  // 2b) 5 环外发光（PhiraiAd GlowMask_program_0.glsl:41-79 + render.rs:1604 的环权重）：
+  //     每环把上一环再膨胀 1 格，环带 = 新环 - 旧环，只在遮罩外累加。
+  const glow = new Float32Array(ew * eh);
+  {
+    // 环带（膨胀后 − 膨胀前）与权重累加全部交给合成器：'destination-out' 求差、'lighter' 叠加权重。
+    // 旧实现每环都要 getImageData 一次（div=2 时一帧 8 次读回，掉到 60fps 以下），现在整段只读回 1 次。
+    let glowFrom = noiseEdgeSourceCanvas;
+    const bandCtx = noisePrepare(noiseGlowBandCanvas, ew, eh);
+    const accumCtx = noisePrepare(noiseGlowAccumCanvas, ew, eh);
+    if (bandCtx != null && accumCtx != null) {
+      for (let ring = 0; ring < NOISE_GLOW_WEIGHTS.length; ring++) {
+        const glowTarget = ring % 2 === 0 ? noiseGlowCanvas : noiseGlowAltCanvas;
+        const glowCtx = noisePrepare(glowTarget, ew, eh);
+        if (glowCtx == null) break;
+        noiseDilate(glowCtx, glowFrom, 1, ew, eh);
+        noisePrepare(noiseGlowBandCanvas, ew, eh);
+        bandCtx.globalCompositeOperation = 'source-over';
+        bandCtx.drawImage(glowTarget, 0, 0);
+        bandCtx.globalCompositeOperation = 'destination-out';
+        bandCtx.drawImage(glowFrom, 0, 0);
+        bandCtx.globalCompositeOperation = 'source-over';
+        accumCtx.globalCompositeOperation = 'lighter';
+        accumCtx.globalAlpha = NOISE_GLOW_WEIGHTS[ring];
+        accumCtx.drawImage(noiseGlowBandCanvas, 0, 0);
+        accumCtx.globalAlpha = 1;
+        accumCtx.globalCompositeOperation = 'source-over';
+        glowFrom = glowTarget;
+      }
+      const glowPixels = noiseReadAlpha(noiseGlowAccumCanvas, ew, eh);
+      for (let i = 0; i < ew * eh; i++) glow[i] = glowPixels[i * 4 + 3] / 255;
+    }
+  }
+
+  // 3) 描边画布、外发光画布
+  //    官方 edge 与 glow 是两张独立 RT、过滤方式也不同（edge NEAREST、glow LINEAR），
+  //    合成一张的话要么描边被糊掉、要么外发光变成方块台阶，所以这里也分成两张。
+  const rimImage = rimCtx.createImageData(ew, eh);
+  const glowCtx = noisePrepare(noiseGlowOnlyCanvas, ew, eh);
+  if (glowCtx == null) return;
+  const glowImage = glowCtx.createImageData(ew, eh);
+  for (let i = 0; i < rimImage.data.length; i += 4) {
+    const ring = (rimDilatePixels[i + 3] - solidPixels[i + 3]) / 255;
+    const edgeAlpha = ring > 0.155 ? ring * NOISE_EDGE_OPACITY : 0; // 原判据 ring > 40
+    const glowAlpha = Math.min(1, glow[i >> 2]) * NOISE_GLOW_OPACITY;
+    if (edgeAlpha > 0.002) {
+      rimImage.data[i] = 255;
+      rimImage.data[i + 1] = 84;
+      rimImage.data[i + 2] = 84;
+      rimImage.data[i + 3] = Math.round(Math.min(1, edgeAlpha) * 255);
+    }
+    if (glowAlpha > 0.002) {
+      glowImage.data[i] = 255;
+      glowImage.data[i + 1] = 46;
+      glowImage.data[i + 2] = 46;
+      glowImage.data[i + 3] = Math.round(Math.min(1, glowAlpha) * 255);
+    }
+  }
+  rimCtx.putImageData(rimImage, 0, 0);
+  glowCtx.putImageData(glowImage, 0, 0);
+}
+
+function buildNoiseMask(): NoiseMaskSet | null {
+  if (!noiseHasVisible()) return null;
+  loadNoiseDisplace();
+  // 遮罩尺寸取偶数：shader 用 _EffectRT_TexelSize.zw*0.5 推逻辑分辨率，奇数会有半格偏移
+  const w = Math.max(32, Math.ceil(canvasfg.width / NOISE_MASK_DIV) & ~1);
+  const h = Math.max(18, Math.ceil(canvasfg.height / NOISE_MASK_DIV) & ~1);
+  const aspect = canvasfg.width / canvasfg.height;
+  // 三态各自一张遮罩（官方 render.rs:1392-1408 的 geometry[0..5] 也是这么分组的）：
+  //   active 完整走位移 compose；ready 同样合成但渲染时不做位移、不画边框；
+  //   disabled 不 warp（官方 DisabledBlock 自己在着色器里算位移），覆盖率写进 alpha。
+  const active = buildNoiseGroup('active', [3], w, h, aspect, true, false);
+  const ready = buildNoiseGroup('ready', [2], w, h, aspect, true, false);
+  const disabled = buildNoiseGroup('disabled', [1, 4], w, h, aspect, false, true);
+  if (active == null && ready == null && disabled == null) return null;
+  if (active != null) buildNoiseEdgeGlow(w, h);
+  return { active, ready, disabled, w, h };
+}

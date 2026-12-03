@@ -1,58 +1,69 @@
-# <!-- prettier-ignore -->[SimPhiCore](https://lchz&#104;3473.github.io/sim-phi/index)
+# PhiPlay · 纯 H5 的 Phigros 谱面播放器
 
-> 这不是 Phi&#103;ros，这是在线的模拟器！  
-> This is not Phi&#103;ros; it's an online simulator!
+把原本寄生在 TurboWarp/Scratch 里的 Phigros 谱面播放引擎，重做成直接跑在浏览器里的 Web 应用：
+打开链接 → 上传/打开谱面 → 直接开打。目标场景是 B 站 Toy 内嵌 H5。
 
-## 简介 | Introduction
+> 仓库名：**`phiplay`**（产品名 PhiPlay）。本目录从 `G:\tw-codes\twphigros\参考` 迁出的独立工程，
+> 上游为 [sim-phi](https://github.com/sim-phi) 与 [sim-phi/extends](https://github.com/sim-phi/extends)，GPL-3.0-only。
 
-如题，用 JS/Canvas 重现 [Phi&#103;ros](https://www.taptap.com/app/165287) 游戏画面。  
-As mentioned, this project uses JS/Canvas to recreate the visuals of [Phi&#103;ros](https://www.taptap.com/app/165287).
+## 目录结构
 
-本项目属于个人兴趣项目，仅用于学习和测试。  
-This is a personal interest project, intended for learning and testing only.
+```
+phiplay/
+├─ engine/              引擎（原 sim-phi-main）：TS + Vite，渲染/判定/皮肤/噪域全部在这
+│  ├─ src/index.ts      主渲染循环、判定、UI（~5.7k 行）
+│  ├─ src/core.ts       谱面模型、floor 积分、判定线
+│  ├─ src/rpcBridge.ts  宿主桥（唯一与 Tw 耦合的文件，H5 里可降级为 no-op）
+│  ├─ src/utils/        chart 解析、reader（pez/zip）、gif 录制、noisefx 等
+│  ├─ dist/             构建产物（现成可静态托管）
+│  └─ tests/            reader-route 测试
+├─ chart-converter/     谱面转换器（原 re/extends-main，包名 @sim-phi/extends）
+│  └─ src/pec/          RPE / PGS(官谱) / PEC / RPE-Next → 统一 JSON
+├─ scripts/serve.mjs    本地静态服务器（dev 用）
+└─ docs/MIGRATION.md    从 TurboWarp 解耦的清单与步骤
+```
 
-**由于本项目正在进行模块化重构，近期代码可能存在较大变动。**  
-**As the project undergoes modular restructuring, significant changes in the code are expected in the near future.**
+## 快速开始
 
-特别感谢 [@AsakuraMizu](https://github.com/AsakuraMizu) 强力推荐的 [Vite](https://vitejs.dev) 驱动！  
-Special thanks to [@AsakuraMizu](https://github.com/AsakuraMizu) for the strong recommendation of [Vite](https://vitejs.dev)!
+```powershell
+# 首次安装（两个子包分别装，engine 会按 file: 依赖链接 chart-converter）
+npm run install:all
 
-以及看到这个页面的你！  
-And You, for visiting this page!
+# 构建：先转换器、后引擎（根目录一条命令搞定）
+npm run build
 
-## 文档 | Documentation
+# 本地预览
+npm run serve
+# 浏览器打开 http://127.0.0.1:5188/index.html
+```
 
-访问 <!-- prettier-ignore -->[docs.lchz&#104;.net](https://docs.lchz&#104;.net/project/sim-phi-core) (WIP/开发中) 以查看文档。  
-There is no English documentation available yet; use a translator if necessary.
+上游是 fork 关系：`engine` 源自 `lchzh3473/sim-phi`，`chart-converter` 源自 `@sim-phi/extends`，
+两个上游在 `main` 历史里合并为当前单仓库布局。
 
-## 更新日志 | Changelog
+依赖关系：`engine` 通过 `node_modules/@sim-phi/extends`（junction）指向 `../chart-converter`，
+所以**改完转换器必须重建它**，否则 engine 里拿到的还是旧 `dist/index.js`。
 
-每个版本的详细更改都记录在 [CHANGELOG.md](CHANGELOG.md) 中。  
-Detailed changes for each version are documented in [CHANGELOG.md](CHANGELOG.md).
+## 当前状态（2026-12-03）
 
-## 声明 | Disclaimer
+- ✅ 已迁出并独立构建通过：`Build stamp: 2026-12-03 18:21 #6aed15f0 (48 source files)`
+- ✅ `engine/dist` 用静态服务器可直接跑通：页面加载、canvas、上传、播放按钮全在，console **0 error**
+- ✅ 引擎侧与 Scratch **零耦合**：`src` 全量 grep `Scratch.` / `runtime.` 0 命中；宿主通信仅在 `rpcBridge.ts`（`postMessage` 命名空间 `twphigros`）与 `index.ts` 6 处调用点
+- ⏳ 待做：剥离 `rpcBridge` 的父窗口依赖、补本地设置面板（渲染清晰度/谱面延时）、移动端适配、分享/市场
 
-本项目源码由 [lchz&#104;3473](https://github.com/lchz&#104;3473) 独立编写，与游戏本体无关；  
-This project’s source code is independently developed by [lchz&#104;3473](https://github.com/lchz&#104;3473) and is not associated with the original game.
+## 上游与许可
 
-因使用或修改代码造成的一切后果由您自行承担。  
-You are solely responsible for any consequences arising from the use or modification of the code.
+- 引擎衍生自 **sim-phi**（`sim-phi-vite`，作者 lchzh3473），转换器衍生自 **@sim-phi/extends**；
+- 两者均为 **GPL-3.0-only**，本仓库的修改同样是 GPL-3.0-only：分发时必须保留 `LICENSE.txt`、注明来源与修改；
+- 判定与线速语义参照 **phire / prpr**（Phira 相关开源实现）核对，仅作行为对照，未复制其代码；
+- 不内置任何 Phigros 官方曲目/曲绘/皮肤素材，谱面与资源由用户自行提供。
 
-不提供游戏安装包及逆向工具/教程，也不提供谱面下载。  
-This project does not provide game installation packages, reverse engineering tools or tutorials, nor chart downloads.
+## 仓库名
 
-**本仓库及其所有者与 Pigeon Games 及其关联公司无关，且未获得其任何赞助或授权。**  
-**This repository and its owner are not affiliated with, sponsored by, or authorized by Pigeon Games or its affiliates.**
+`phiplay`（产品名 PhiPlay）。备选保留：`phihub`（若以后主推谱面市场）、`phicanvas`（技术向）。
+注意别用 `phiweb`——GitHub 上已有同名项目 `fossabot/phiweb`，描述就是 "The next-gen Phigros web player"。
 
-## 许可证 | License
+## 路线图
 
-本项目源码按 [GPL-3.0](LICENSE.txt) 协议开源；不鼓励、不支持一切商业用途。  
-This project’s source code is open-source under the [GPL-3.0](LICENSE.txt) license.  
-Commercial use is neither encouraged nor supported.
-
-## 联系 | Contact
-
-如有任何疑问，欢迎通过 [GitHub Issue](../../issues) 提交问题，或[直接联系 lchz&#104;](mailto:lchz%683%3473@163.com?subject=[GitHub]lchz%683%3473/sim-phi)。  
-If you have any questions, feel free to [submit an issue on GitHub](../../issues), or [contact lchz&#104;](mailto:lchz%683%3473@163.com?subject=[GitHub]lchz%683%3473/sim-phi).
-
-Copyright &copy; 2020-present, lchz&#104;3473
+1. **P0（1~2 天）**：`rpcBridge` 降级、设置面板本地化、去掉 Tw 打包步骤 → 可分享链接的可玩 demo
+2. **P1（2~3 天）**：移动端（横屏锁定、安全区、多点触控、音频手势解锁、性能档）
+3. **P2（1~2 周）**：谱面分享链接、成绩卡、Phira 谱面市场对接、B 站侧登录/分享

@@ -1,0 +1,1940 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RPE Next 谱面格式</title>
+<style>
+:root {
+  --bg: #ffffff; --sidebar-bg: #f6f7f6; --sidebar-fg: #364149; --text: #212121;
+  --border: #e6e6e6; --link: #4c6ef5; --code-bg: #f6f7f6; --quote-bg: #fffbe6;
+  --quote-border: #f0b429; --table-head: #f2f2f2; --shadow: rgba(0,0,0,.07);
+}
+body.theme-rust { --bg:#151515; --sidebar-bg:#1b1b1b; --sidebar-fg:#c8c9ca; --text:#dcdcdc;
+  --border:#2f2f2f; --link:#e5a64b; --code-bg:#222222; --quote-bg:#2a2418; --quote-border:#e5a64b;
+  --table-head:#242424; --shadow:rgba(0,0,0,.4); }
+body.theme-coal { --bg:#0f1419; --sidebar-bg:#141a1f; --sidebar-fg:#b5bccc; --text:#d8dee3;
+  --border:#232b32; --link:#6fb3d2; --code-bg:#1a2027; --quote-bg:#1d2430; --quote-border:#6fb3d2;
+  --table-head:#1a2027; --shadow:rgba(0,0,0,.45); }
+body.theme-navy { --bg:#f4f6f9; --sidebar-bg:#eef1f6; --sidebar-fg:#2c3e50; --text:#22303f;
+  --border:#dde3ea; --link:#2a6db0; --code-bg:#eceef2; --quote-bg:#fff8e8; --quote-border:#d9a441;
+  --table-head:#e7ebf1; --shadow:rgba(20,40,70,.08); }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin:0; background: var(--bg); color: var(--text);
+  font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", sans-serif;
+  font-size: 15px; line-height: 1.75; }
+#sidebar { position: fixed; inset: 0 auto 0 0; width: 300px; background: var(--sidebar-bg);
+  border-right: 1px solid var(--border); overflow-y: auto; padding: 22px 14px 40px; color: var(--sidebar-fg); }
+#sidebar h2 { font-size: 15px; margin: 6px 10px 12px; letter-spacing: .04em; }
+#sidebar .toc ul { list-style: none; padding-left: 0; margin: 0; }
+#sidebar .toc > ul > li > a { font-weight: 600; }
+#sidebar .toc ul ul { padding-left: 14px; }
+#sidebar .toc li { margin: 2px 0; }
+#sidebar .toc a { display:block; padding: 4px 10px; border-radius: 4px; color: var(--sidebar-fg);
+  text-decoration: none; font-size: 13.5px; }
+#sidebar .toc a:hover { background: var(--shadow); color: var(--link); }
+#content-wrap { margin-left: 300px; padding: 0 0 80px; }
+#topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px;
+  background: var(--bg); border-bottom: 1px solid var(--border); padding: 10px 26px; font-size: 13px; }
+#topbar .spacer { flex: 1; }
+#topbar button { background: transparent; border: 1px solid var(--border); color: var(--text);
+  border-radius: 5px; padding: 3px 9px; cursor: pointer; font-size: 12.5px; }
+#topbar button.active { border-color: var(--link); color: var(--link); }
+#content { max-width: 900px; margin: 0 auto; padding: 26px 32px 60px; }
+h1 { font-size: 30px; margin: 12px 0 18px; }
+h2 { font-size: 23px; margin: 42px 0 14px; padding-bottom: 7px; border-bottom: 1px solid var(--border); }
+h3 { font-size: 18px; margin: 30px 0 10px; }
+h4 { font-size: 15.5px; margin: 22px 0 8px; }
+p { margin: 12px 0; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+blockquote { margin: 16px 0; padding: 10px 16px; background: var(--quote-bg);
+  border-left: 4px solid var(--quote-border); border-radius: 0 4px 4px 0; }
+blockquote p { margin: 4px 0; }
+table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 13.5px; display: block; overflow-x: auto; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--table-head); font-weight: 600; white-space: nowrap; }
+tbody tr:nth-child(even) td { background: var(--shadow); }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 3px; font-size: 13px;
+  font-family: "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px;
+  padding: 14px 16px; overflow-x: auto; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: 12.8px; }
+hr { border: none; border-top: 1px solid var(--border); margin: 30px 0; }
+ul, ol { padding-left: 24px; }
+li { margin: 4px 0; }
+@media (max-width: 900px) {
+  #sidebar { position: static; width: auto; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+  #content-wrap { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<nav id="sidebar">
+  <h2>RPE Next 谱面格式</h2>
+  <div class="toc"><div class="toc">
+<ul>
+<li><a href="#rpe-next">RPE Next 谱面格式</a><ul>
+<li><a href="#_1">关于本文档</a></li>
+<li><a href="#1">1. 通用约定</a><ul>
+<li><a href="#11-beat">1.1 拍数 beat</a></li>
+<li><a href="#12-bpm">1.2 时间与 BPM 倍率</a></li>
+<li><a href="#13">1.3 透明度取整</a></li>
+<li><a href="#14">1.4 缓动</a></li>
+<li><a href="#15">1.5 导出排序</a></li>
+<li><a href="#16">1.6 未知字段</a></li>
+</ul>
+</li>
+<li><a href="#2">2. 谱面根目录</a></li>
+<li><a href="#3-bpmlist">3. BPMList</a></li>
+<li><a href="#4-meta">4. META</a></li>
+<li><a href="#5-judgelinelist">5. judgeLineList 判定线</a><ul>
+<li><a href="#51-eventlayers">5.1 事件层 eventLayers</a></li>
+<li><a href="#52-extended">5.2 扩展事件层 extended</a></li>
+</ul>
+</li>
+<li><a href="#6">6. 事件</a></li>
+<li><a href="#7">7. 整体曲线轨迹</a></li>
+<li><a href="#8-notes">8. notes 音符</a></li>
+<li><a href="#9-blockarealist">9. blockAreaList 噪域</a><ul>
+<li><a href="#91-activeintervals">9.1 激活区间 activeIntervals</a></li>
+<li><a href="#92">9.2 噪域事件</a></li>
+<li><a href="#93">9.3 噪域图案与噪域追踪</a></li>
+<li><a href="#94-noiseareaoptions">9.4 noiseAreaOptions</a></li>
+</ul>
+</li>
+<li><a href="#10-noisearealayers">10. noiseAreaLayers 噪域层</a></li>
+<li><a href="#11-globalevents">11. globalEvents 全局事件</a><ul>
+<li><a href="#111">11.1 根对象</a></li>
+<li><a href="#112-type">11.2 类型 type</a></li>
+<li><a href="#113-column">11.3 列 column</a></li>
+<li><a href="#114">11.4 事件</a></li>
+</ul>
+</li>
+<li><a href="#12">12. 着色器事件</a></li>
+<li><a href="#13_1">13. 版本与兼容</a></li>
+<li><a href="#14-pez-infotxt">14. PEZ 谱面包与 info.txt</a></li>
+<li><a href="#15_1">15. 可导入的其他格式</a></li>
+<li><a href="#16_1">16. 校验与谱面检查</a></li>
+<li><a href="#17-0130">17. 0.13.0 的变化与不写入谱面的功能</a><ul>
+<li><a href="#171-012x">17.1 相对 0.12.x 的格式相关变化</a></li>
+<li><a href="#172">17.2 不写入谱面文件的功能</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</div>
+</div>
+</nav>
+<div id="content-wrap">
+  <div id="topbar">
+    <span>RPE Next · 谱面格式解析</span>
+    <span class="spacer"></span>
+    <span>主题</span>
+    <button data-theme="" class="active">Light</button>
+    <button data-theme="theme-rust">Rust</button>
+    <button data-theme="theme-coal">Coal</button>
+    <button data-theme="theme-navy">Navy</button>
+  </div>
+  <main id="content">
+<h1 id="rpe-next">RPE Next 谱面格式</h1>
+<p>Re:PhiEdit Next（下文简称 RPE Next）的谱面文件沿用 Re:PhiEdit（RPE）的 JSON 结构，并在此之上扩展了噪域、噪域皮肤层、整体曲线轨迹、全局事件等新结构。</p>
+<h2 id="_1">关于本文档</h2>
+<ul>
+<li><strong>原作者与来源</strong>：RPE Next 由 <strong>cmdysj</strong> 在 Re:PhiEdit（原版 RPE）之上重构而成。本文只描述其谱面文件的字段与规则，不涉及重构本身的实现评价。项目采用 PolyForm Noncommercial 1.0.0 许可，仅限符合条款的非商业用途，也并非 Phigros 官方产品；原 RPE 代码与素材、第三方内容的原有权利不因该许可而改变。</li>
+<li><strong>本文档的实现</strong>：由 <strong>DVD</strong> 提供 <code>kclg-YSJ/rpe-next</code> 仓库文件，与 AI 助手协作整理、核对并撰写。整理依据为 2026-10-25 拉取的 main 分支源码（README 与 package.json 均为 <strong>0.13.0</strong>），体例参照 Phira 文档的 RPE 谱面格式章节。</li>
+<li><strong>免责</strong>：文档内容以仓库实现为准，不保证与后续版本的 RPE Next、原 RPE 或 Phigros 官方一致；文中未覆盖或标注"待测"的部分请以项目源码与官方公告为准。</li>
+</ul>
+<blockquote>
+<p><strong>注意</strong>：以下内容以源码实现为准，不保证与未来的 RPE Next 版本、原 RPE 或 Phigros 官方完全一致。RPE Next 仍在持续完善：噪域的渲染还原尚未完成，shader 仅作用于预览区域。建议保留原始谱面与资源备份。</p>
+</blockquote>
+<h2 id="1">1. 通用约定</h2>
+<h3 id="11-beat">1.1 拍数 beat</h3>
+<p>所有时间位置（BPM 起点、事件首尾、音符起止、噪域生命周期）都使用三元数组拍数：</p>
+<pre><code>[整数部分, 分子, 正分母]
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>约束</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>元素</td>
+<td>三个安全整数，分母必须大于 0</td>
+</tr>
+<tr>
+<td>取值</td>
+<td><code>整数部分 + 分子 / 分母</code></td>
+</tr>
+<tr>
+<td>显示</td>
+<td>编辑器显示为 <code>整数:分子/分母</code></td>
+</tr>
+<tr>
+<td>生成</td>
+<td>由数值转换时默认分母为 19200，随后约分</td>
+</tr>
+</tbody>
+</table>
+<p>谱面不是按秒存储时间：秒数由 BPM 表和判定线的 BPM 倍率换算得出。</p>
+<h3 id="12-bpm">1.2 时间与 BPM 倍率</h3>
+<ul>
+<li>拍到秒：取 BPM 表中起点不晚于该拍的最后一项，秒数 = 该点秒数 + (拍 − 该点拍) × 60 / BPM。</li>
+<li>判定线的 <code>bpmfactor</code> 作为整体倍率乘在该线自己的时间换算结果上，必须大于零。</li>
+<li>同一拍上重复的 BPM 项：运行时采用文件中最后一项，原数据保留（谱面检查提示）。</li>
+</ul>
+<h3 id="13">1.3 透明度取整</h3>
+<p>音符的 <code>alpha</code> 与透明度事件的 <code>start</code> / <code>end</code> 在导入、编辑和导出时一律按原版规则<strong>向零取整</strong>。播放过程中采样出的渐变值、以及 0–1 制的透明度控制曲线不取整。</p>
+<h3 id="14">1.4 缓动</h3>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>类型</th>
+<th>说明</th>
+<th>默认值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>easingType</td>
+<td>int</td>
+<td>缓动编号，1–29</td>
+<td>1</td>
+</tr>
+<tr>
+<td>easingLeft</td>
+<td>float</td>
+<td>缓动左边界，须满足 0 ≤ 左 &lt; 右 ≤ 1</td>
+<td>0</td>
+</tr>
+<tr>
+<td>easingRight</td>
+<td>float</td>
+<td>缓动右边界</td>
+<td>1</td>
+</tr>
+<tr>
+<td>bezier</td>
+<td>0/1 或布尔</td>
+<td>是否使用 Bezier</td>
+<td>0</td>
+</tr>
+<tr>
+<td>bezierPoints</td>
+<td>float[4]</td>
+<td>Bezier 控制点，第 1、3 项须在 0–1 内</td>
+<td>[0, 0, 1, 1]</td>
+</tr>
+</tbody>
+</table>
+<p><code>bezier</code> 为真时忽略缓动编号，改用 <code>bezierPoints</code> 采样。</p>
+<h3 id="15">1.5 导出排序</h3>
+<p>导出时各类事件按开始时间<strong>稳定排序</strong>（含噪域内部事件、着色器及其参数轨道），相同开始时间保留原顺序，不改变编辑中的选中索引。</p>
+<h3 id="16">1.6 未知字段</h3>
+<p>读取时只校验已知结构，未在本文列出的字段会作为未知字段随谱面保留并再次写出；版本控制、合并与差异同样保留这些字段。</p>
+<h2 id="2">2. 谱面根目录</h2>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+<th>默认值</th>
+<th>加入版本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>META</td>
+<td>JsonObject</td>
+<td>谱面信息，必需</td>
+<td>—</td>
+<td>-</td>
+</tr>
+<tr>
+<td>BPMList</td>
+<td>JsonArray</td>
+<td>BPM 列表，至少一项</td>
+<td>—</td>
+<td>-</td>
+</tr>
+<tr>
+<td>judgeLineList</td>
+<td>JsonArray</td>
+<td>判定线列表</td>
+<td>—</td>
+<td>-</td>
+</tr>
+<tr>
+<td>judgeLineGroup</td>
+<td>string[]</td>
+<td>判定线分组名</td>
+<td><code>["Default"]</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td>blockAreaList</td>
+<td>JsonArray</td>
+<td>噪域列表</td>
+<td><code>[]</code></td>
+<td>Next（≥ 220）</td>
+</tr>
+<tr>
+<td>noiseAreaLayers</td>
+<td>JsonArray</td>
+<td>噪域皮肤层</td>
+<td>省略</td>
+<td>Next（≥ 230）</td>
+</tr>
+<tr>
+<td>noiseAreaOptions</td>
+<td>JsonObject</td>
+<td>噪域选项</td>
+<td>省略</td>
+<td>Next（≥ 220）</td>
+</tr>
+<tr>
+<td>globalEvents</td>
+<td>JsonObject</td>
+<td>全局事件</td>
+<td>省略</td>
+<td>Next（≥ 240）</td>
+</tr>
+<tr>
+<td>effects</td>
+<td>JsonArray</td>
+<td>根级着色器事件（通常来自 extra.json）</td>
+<td>省略</td>
+<td>兼容</td>
+</tr>
+<tr>
+<td>shaderEvents</td>
+<td>JsonArray</td>
+<td>着色器事件（另一常见根）</td>
+<td>省略</td>
+<td>兼容</td>
+</tr>
+<tr>
+<td>META.effects</td>
+<td>JsonArray</td>
+<td>META 内的着色器事件</td>
+<td>省略</td>
+<td>兼容</td>
+</tr>
+<tr>
+<td>chartTime</td>
+<td>double</td>
+<td>编辑时长（秒），仅编辑器使用</td>
+<td>省略</td>
+<td>141</td>
+</tr>
+<tr>
+<td>rpeNextLegacySource</td>
+<td>JsonObject</td>
+<td>由其他格式转换而来的来源记录</td>
+<td>省略</td>
+<td>Next</td>
+</tr>
+<tr>
+<td>markers</td>
+<td>JsonArray</td>
+<td>时间标记列表，项为 <code>{ name, time }</code>，<code>time</code> 为全局谱面秒数（非拍数）</td>
+<td>省略</td>
+<td>Next</td>
+</tr>
+<tr>
+<td>multiLineString / multiScale / timeTags / xybind</td>
+<td>—</td>
+<td>原 RPE 编辑器字段，Next 不参与读写，作为未知字段保留</td>
+<td>省略</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<p>一个最小的 Next 谱面：</p>
+<pre><code class="language-json">{
+  &quot;META&quot;: {
+    &quot;RPEVersion&quot;: 170,
+    &quot;name&quot;: &quot;未命名谱面&quot;,
+    &quot;composer&quot;: &quot;&quot;, &quot;charter&quot;: &quot;&quot;, &quot;illustration&quot;: &quot;&quot;, &quot;level&quot;: &quot;&quot;,
+    &quot;song&quot;: &quot;&quot;, &quot;background&quot;: &quot;&quot;, &quot;offset&quot;: 0
+  },
+  &quot;BPMList&quot;: [{ &quot;bpm&quot;: 120, &quot;startTime&quot;: [0, 0, 1] }],
+  &quot;judgeLineGroup&quot;: [&quot;Default&quot;],
+  &quot;judgeLineList&quot;: [
+    {
+      &quot;Name&quot;: &quot;判定线&quot;, &quot;Group&quot;: 0, &quot;Texture&quot;: &quot;line.png&quot;, &quot;bpmfactor&quot;: 1,
+      &quot;father&quot;: -1, &quot;rotateWithFather&quot;: true, &quot;isCover&quot;: 1, &quot;zOrder&quot;: 0,
+      &quot;anchor&quot;: [0.5, 0.5], &quot;isGif&quot;: false, &quot;numOfNotes&quot;: 0, &quot;notes&quot;: [],
+      &quot;extended&quot;: {},
+      &quot;eventLayers&quot;: [
+        {
+          &quot;moveXEvents&quot;: [
+            { &quot;startTime&quot;: [0,0,1], &quot;endTime&quot;: [1,0,1], &quot;start&quot;: 0, &quot;end&quot;: 0,
+              &quot;easingType&quot;: 1, &quot;easingLeft&quot;: 0, &quot;easingRight&quot;: 1,
+              &quot;bezier&quot;: 0, &quot;bezierPoints&quot;: [0,0,1,1], &quot;linkgroup&quot;: 0 }
+          ],
+          &quot;moveYEvents&quot;: [],
+          &quot;rotateEvents&quot;: [],
+          &quot;alphaEvents&quot;: [],
+          &quot;speedEvents&quot;: []
+        }
+      ]
+    }
+  ],
+  &quot;blockAreaList&quot;: []
+}
+</code></pre>
+<p>示例中只写了一条 X 事件：其余轨道结构相同（Y、旋转为 0，透明度为 255，速度为 10；空数组表示由缺省值兜底）。</p>
+<h2 id="3-bpmlist">3. BPMList</h2>
+<p>BPMList 是 JsonArray，包含若干 JsonObject。至少一项，各项按拍排序（源码会自行排序）。</p>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+<th>默认值</th>
+<th>加入版本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>bpm</td>
+<td>float</td>
+<td>BPM 值，必须大于零</td>
+<td>—</td>
+<td>-</td>
+</tr>
+<tr>
+<td>startTime</td>
+<td>beat</td>
+<td>该 BPM 的开始拍</td>
+<td>—</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<p>同一拍重复时，运行时采用文件中最后一项。</p>
+<h2 id="4-meta">4. META</h2>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+<th>默认值</th>
+<th>加入版本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RPEVersion</td>
+<td>int</td>
+<td>谱面格式版本，见<a href="#13-版本与兼容">版本与兼容</a></td>
+<td>170</td>
+<td>-</td>
+</tr>
+<tr>
+<td>name</td>
+<td>string</td>
+<td>谱面名称</td>
+<td><code>未命名谱面</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td>composer</td>
+<td>string</td>
+<td>曲师</td>
+<td><code>""</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td>charter</td>
+<td>string</td>
+<td>谱师名义</td>
+<td><code>""</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td>illustration</td>
+<td>string</td>
+<td>曲绘画师</td>
+<td><code>""</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td>level</td>
+<td>string</td>
+<td>谱面等级</td>
+<td><code>""</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td>song</td>
+<td>string</td>
+<td>音乐文件相对路径</td>
+<td><code>""</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td>background</td>
+<td>string</td>
+<td>背景图片相对路径</td>
+<td><code>""</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td>offset</td>
+<td>int</td>
+<td>音乐偏移，单位毫秒</td>
+<td>0</td>
+<td>-</td>
+</tr>
+<tr>
+<td>id</td>
+<td>string</td>
+<td>谱面标识，Next 新建谱面不写入；存在时可用于 PEZ 的 Path</td>
+<td>省略</td>
+<td>-</td>
+</tr>
+<tr>
+<td>effects</td>
+<td>JsonArray</td>
+<td>着色器事件</td>
+<td>省略</td>
+<td>兼容</td>
+</tr>
+</tbody>
+</table>
+<p><code>offset</code> 为负数时，音乐应在谱面开始前 <code>-offset</code> 毫秒播放；为正数时在谱面开始后 <code>offset</code> 毫秒播放。它必须是有限数字。</p>
+<h2 id="5-judgelinelist">5. judgeLineList 判定线</h2>
+<p>judgeLineList 是 JsonArray，包含若干判定线对象。</p>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+<th>默认值</th>
+<th>加入版本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td>string</td>
+<td>判定线名称</td>
+<td><code>判定线</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td>Group</td>
+<td>int</td>
+<td>所属判定线组（judgeLineGroup 下标）</td>
+<td>0</td>
+<td>-</td>
+</tr>
+<tr>
+<td>Texture</td>
+<td>string</td>
+<td>判定线贴图相对路径</td>
+<td><code>line.png</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td>bpmfactor</td>
+<td>float</td>
+<td>BPM 倍率，必须大于零；判定线面板填写的是其倒数（填 2 保存为 0.5，有效 BPM 为基础 BPM 的两倍）</td>
+<td>1</td>
+<td>-</td>
+</tr>
+<tr>
+<td>father</td>
+<td>int</td>
+<td>父线索引，-1 表示无</td>
+<td>-1</td>
+<td>-</td>
+</tr>
+<tr>
+<td>rotateWithFather</td>
+<td>bool</td>
+<td>是否继承父线旋转；缺省时按 RPEVersion ≥ 163 处理</td>
+<td>true</td>
+<td>163</td>
+</tr>
+<tr>
+<td>isCover</td>
+<td>int</td>
+<td>是否覆盖上层</td>
+<td>1</td>
+<td>-</td>
+</tr>
+<tr>
+<td>zOrder</td>
+<td>int</td>
+<td>层级顺序</td>
+<td>0</td>
+<td>-</td>
+</tr>
+<tr>
+<td>anchor</td>
+<td>float[2]</td>
+<td>贴图锚点，作用于默认线、图片与文本；允许超出 0–1，只改变纹理摆放，不平移音符或判定位置</td>
+<td>[0.5, 0.5]</td>
+<td>142</td>
+</tr>
+<tr>
+<td>isGif</td>
+<td>bool</td>
+<td>贴图是否为 GIF</td>
+<td>false</td>
+<td>-</td>
+</tr>
+<tr>
+<td>attachUI</td>
+<td>string</td>
+<td>绑定游戏 UI：<code>pause</code>、<code>combonumber</code>、<code>combo</code>、<code>score</code>、<code>bar</code>、<code>name</code>、<code>level</code></td>
+<td>省略</td>
+<td>-</td>
+</tr>
+<tr>
+<td>eventLayers</td>
+<td>EventLayer[]</td>
+<td>事件层数组，按需扩展（基础事件）</td>
+<td>一层</td>
+<td>-</td>
+</tr>
+<tr>
+<td>extended</td>
+<td>JsonObject</td>
+<td>扩展事件层（特殊事件）</td>
+<td><code>{}</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td>notes</td>
+<td>Note[]</td>
+<td>音符列表</td>
+<td><code>[]</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td>numOfNotes</td>
+<td>int</td>
+<td>音符数量，随 notes 维护</td>
+<td>0</td>
+<td>-</td>
+</tr>
+<tr>
+<td>alphaControl</td>
+<td>控制点[]</td>
+<td>透明度控制曲线，点含 <code>x</code> 与 <code>alpha</code></td>
+<td>省略</td>
+<td>-</td>
+</tr>
+<tr>
+<td>posControl</td>
+<td>控制点[]</td>
+<td>X 位置控制曲线，点含 <code>x</code> 与 <code>pos</code></td>
+<td>省略</td>
+<td>-</td>
+</tr>
+<tr>
+<td>sizeControl</td>
+<td>控制点[]</td>
+<td>大小控制曲线，点含 <code>x</code> 与 <code>size</code></td>
+<td>省略</td>
+<td>-</td>
+</tr>
+<tr>
+<td>skewControl</td>
+<td>控制点[]</td>
+<td>倾斜控制曲线，点含 <code>x</code> 与 <code>skew</code></td>
+<td>省略</td>
+<td>-</td>
+</tr>
+<tr>
+<td>yControl</td>
+<td>控制点[]</td>
+<td>Y 偏移控制曲线，点含 <code>x</code> 与 <code>y</code></td>
+<td>省略</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<p>新建判定线时会生成一层基础事件，各带一条覆盖第 0–1 拍的默认事件：X / Y / 旋转为 0，透明度为 255，速度为 10。</p>
+<h3 id="51-eventlayers">5.1 事件层 eventLayers</h3>
+<p>数组每一项为一个 JsonObject，键是事件轨道名。基础层可包含：</p>
+<table>
+<thead>
+<tr>
+<th>轨道</th>
+<th>值类型</th>
+<th>缺省值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>moveXEvents</td>
+<td>数值（坐标）</td>
+<td>0</td>
+</tr>
+<tr>
+<td>moveYEvents</td>
+<td>数值（坐标）</td>
+<td>0</td>
+</tr>
+<tr>
+<td>rotateEvents</td>
+<td>数值（度）</td>
+<td>0</td>
+</tr>
+<tr>
+<td>alphaEvents</td>
+<td>数值（0–255，向零取整）</td>
+<td>255</td>
+</tr>
+<tr>
+<td>speedEvents</td>
+<td>数值</td>
+<td>0（新建判定线写入 10）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="52-extended">5.2 扩展事件层 extended</h3>
+<p>一个 JsonObject，键同样是事件轨道名：</p>
+<table>
+<thead>
+<tr>
+<th>轨道</th>
+<th>值类型</th>
+<th>缺省值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>scaleXEvents</td>
+<td>数值（倍率）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>scaleYEvents</td>
+<td>数值（倍率）</td>
+<td>1</td>
+</tr>
+<tr>
+<td>colorEvents</td>
+<td>float[3]，RGB</td>
+<td>判定线默认色 <code>[241, 216, 148]</code>；有 UI 绑定、文字事件或自定义贴图时为 <code>[255, 255, 255]</code></td>
+</tr>
+<tr>
+<td>paintEvents</td>
+<td>着色器事件对象</td>
+<td>—</td>
+</tr>
+<tr>
+<td>textEvents</td>
+<td>string</td>
+<td><code>""</code></td>
+</tr>
+<tr>
+<td>inclineEvents</td>
+<td>数值（度）</td>
+<td>0</td>
+</tr>
+<tr>
+<td>gifEvents</td>
+<td>数值（GIF 进度）</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p><code>paintEvents</code> 是编辑期内挂在判定线上的着色器事件；导出 PEZ 时它们会被写入 <code>extra.json</code>，导出 JSON 时随谱面保留。</p>
+<h2 id="6">6. 事件</h2>
+<p>事件位于 <code>eventLayers[n]</code>（基础事件）或 <code>extended</code>（特殊事件）的某个轨道数组中。</p>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+<th>默认值</th>
+<th>加入版本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>startTime</td>
+<td>beat</td>
+<td>开始拍</td>
+<td>—</td>
+<td>-</td>
+</tr>
+<tr>
+<td>endTime</td>
+<td>beat</td>
+<td>结束拍</td>
+<td>—</td>
+<td>-</td>
+</tr>
+<tr>
+<td>start</td>
+<td>数值 / float[3] / string</td>
+<td>起始值，类型随轨道而定</td>
+<td>—</td>
+<td>-</td>
+</tr>
+<tr>
+<td>end</td>
+<td>同 start</td>
+<td>结束值</td>
+<td>—</td>
+<td>-</td>
+</tr>
+<tr>
+<td>easingType</td>
+<td>int</td>
+<td>缓动编号 1–29</td>
+<td>1</td>
+<td>-</td>
+</tr>
+<tr>
+<td>easingLeft</td>
+<td>float</td>
+<td>缓动左边界</td>
+<td>0</td>
+<td>-</td>
+</tr>
+<tr>
+<td>easingRight</td>
+<td>float</td>
+<td>缓动右边界</td>
+<td>1</td>
+<td>-</td>
+</tr>
+<tr>
+<td>bezier</td>
+<td>0/1</td>
+<td>是否使用 Bezier</td>
+<td>0</td>
+<td>-</td>
+</tr>
+<tr>
+<td>bezierPoints</td>
+<td>float[4]</td>
+<td>Bezier 控制点</td>
+<td>[0, 0, 1, 1]</td>
+<td>-</td>
+</tr>
+<tr>
+<td>linkgroup</td>
+<td>int</td>
+<td>绑定组，同组事件可联动编辑</td>
+<td>0</td>
+<td>-</td>
+</tr>
+<tr>
+<td>inst</td>
+<td>0/1</td>
+<td>钩定：首尾值必须相同</td>
+<td>省略（噪域事件默认 0）</td>
+<td>Next</td>
+</tr>
+<tr>
+<td>trajectory</td>
+<td>JsonObject</td>
+<td>整体曲线轨迹，仅 X 轨道可用</td>
+<td>省略</td>
+<td>Next（≥ 210）</td>
+</tr>
+<tr>
+<td>trajectoryAxis</td>
+<td>string</td>
+<td>该事件读取轨迹的哪个分量：<code>x</code> / <code>y</code> / <code>rotation</code></td>
+<td><code>x</code></td>
+<td>Next（≥ 210）</td>
+</tr>
+</tbody>
+</table>
+<p>判定线事件的校验较为宽松：只要求首尾拍合法、非绘制事件的首尾值类型正确、缓动与 Bezier 字段为有限数字。事件<strong>时间重叠</strong>不会被读取时拒绝，而是在谱面检查中作为错误列出。</p>
+<p><code>paintEvents</code> 不受"首尾值必须为数值"的约束，它存放着色器事件对象；<code>textEvents</code> 的首尾值是字符串，支持 <code>%P%</code> 数值插值和逐字显现。</p>
+<h2 id="7">7. 整体曲线轨迹</h2>
+<p>轨迹是一个保存在 <code>moveXEvents</code> 上的整体事件：一条事件同时描述判定线在一段时间内的 X、Y（可选）与旋转（可选），改变起止拍会整体调整运动时长。含轨迹的谱面 RPEVersion 至少为 210。</p>
+<pre><code class="language-json">{
+  &quot;startTime&quot;: [4, 0, 1], &quot;endTime&quot;: [8, 0, 1], &quot;start&quot;: 200, &quot;end&quot;: 200,
+  &quot;easingType&quot;: 1, &quot;easingLeft&quot;: 0, &quot;easingRight&quot;: 1, &quot;bezier&quot;: 0,
+  &quot;bezierPoints&quot;: [0, 0, 1, 1], &quot;linkgroup&quot;: 0,
+  &quot;trajectory&quot;: {
+    &quot;version&quot;: 1,
+    &quot;options&quot;: { &quot;mode&quot;: &quot;parametric&quot;, &quot;xExpression&quot;: &quot;200*cos(2*pi*t)&quot;, &quot;yExpression&quot;: &quot;200*sin(2*pi*t)&quot;, &quot;parameters&quot;: {} },
+    &quot;segments&quot;: 128,
+    &quot;split&quot;: { &quot;simplify&quot;: true, &quot;tolerance&quot;: 1 }
+  }
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+<th>默认值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>version</td>
+<td>int</td>
+<td>轨迹结构版本，目前为 1</td>
+<td>1</td>
+</tr>
+<tr>
+<td>options</td>
+<td>JsonObject</td>
+<td>曲线参数，见下</td>
+<td>—</td>
+</tr>
+<tr>
+<td>segments</td>
+<td>int</td>
+<td>拆分为普通事件时的采样段数，4–8192</td>
+<td>128</td>
+</tr>
+<tr>
+<td>split.simplify</td>
+<td>bool</td>
+<td>拆分时是否做缓动拟合</td>
+<td>true</td>
+</tr>
+<tr>
+<td>split.tolerance</td>
+<td>float</td>
+<td>拟合容忍度，大于 0 且不超过 10000；X/Y 单位为坐标，旋转单位为度</td>
+<td>1</td>
+</tr>
+</tbody>
+</table>
+<p>options 的常用字段：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>类型</th>
+<th>说明</th>
+<th>默认值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>mode</td>
+<td>string</td>
+<td><code>parametric</code> 参数方程 / <code>polar</code> 极坐标</td>
+<td><code>parametric</code></td>
+</tr>
+<tr>
+<td>xExpression / yExpression</td>
+<td>string</td>
+<td>参数方程下的 X / Y 表达式</td>
+<td><code>200*cos(2*pi*t)</code> / <code>200*sin(2*pi*t)</code></td>
+</tr>
+<tr>
+<td>radiusExpression</td>
+<td>string</td>
+<td>极坐标下的半径表达式</td>
+<td><code>200</code></td>
+</tr>
+<tr>
+<td>rotationExpression</td>
+<td>string</td>
+<td>手写旋转表达式（度）</td>
+<td><code>""</code></td>
+</tr>
+<tr>
+<td>tangentRotation</td>
+<td>bool</td>
+<td>自动切线：数值求导并按 RPE 顺时针为正输出，连续处理跨周</td>
+<td>false</td>
+</tr>
+<tr>
+<td>parameterStart / parameterEnd</td>
+<td>string</td>
+<td>参数方程的参数区间</td>
+<td><code>0</code> / <code>1</code></td>
+</tr>
+<tr>
+<td>angleStart / angleEnd</td>
+<td>string</td>
+<td>极坐标的角度区间（弧度）</td>
+<td><code>0</code> / <code>2*pi</code></td>
+</tr>
+<tr>
+<td>trimStart / trimEnd</td>
+<td>float</td>
+<td>截取曲线比例，须满足 0 ≤ 起点 &lt; 终点 ≤ 1</td>
+<td>0 / 1</td>
+</tr>
+<tr>
+<td>rotation</td>
+<td>float</td>
+<td>整体旋转（度）</td>
+<td>0</td>
+</tr>
+<tr>
+<td>scaleX / scaleY</td>
+<td>float</td>
+<td>整体缩放</td>
+<td>1 / 1</td>
+</tr>
+<tr>
+<td>alignStart</td>
+<td>bool</td>
+<td>起点对齐</td>
+<td>false</td>
+</tr>
+<tr>
+<td>startX / startY</td>
+<td>float</td>
+<td>起点对齐的目标坐标</td>
+<td>0 / 0</td>
+</tr>
+<tr>
+<td>easingX / easingY</td>
+<td>float</td>
+<td>参数推进的缓动编号 1–29</td>
+<td>1 / 1</td>
+</tr>
+<tr>
+<td>seed / randomness</td>
+<td>float</td>
+<td>随机种子与随机强度</td>
+<td>1 / 0</td>
+</tr>
+<tr>
+<td>parameters</td>
+<td>JsonObject</td>
+<td>自定义参数字典，至多 32 项，值为有限数字</td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td>shape</td>
+<td>string</td>
+<td>特殊图形：<code>star</code> / <code>random-polygon</code>，编辑期展开为表达式，不写入最终 options</td>
+<td>省略</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>表达式内可用 <code>t</code>、<code>u</code>、<code>theta</code>、<code>pi</code>、<code>seed</code>、<code>randomness</code> 与自定义参数。</li>
+<li>轨迹只能放在 X 轨道；同一时间区间内已有位移或旋转事件时，需要显式选择替换，穿过 Bezier 的情况需先拆分。</li>
+<li>轨迹可拆分为普通 X / Y / 旋转事件；拆分与兼容导出默认启用缓动拟合，在容忍度内合并等分碎事件。关闭拟合则保留全部等分段。</li>
+<li>原 RPE 导出会把轨迹转换成普通事件，Next JSON / PEZ 保留整体轨迹。</li>
+</ul>
+<h2 id="8-notes">8. notes 音符</h2>
+<p>音符位于判定线的 <code>notes</code> 数组中。</p>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+<th>默认值</th>
+<th>加入版本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>type</td>
+<td>int</td>
+<td>1 Tap、2 Hold、3 Flick、4 Drag</td>
+<td>—</td>
+<td>-</td>
+</tr>
+<tr>
+<td>startTime</td>
+<td>beat</td>
+<td>开始拍</td>
+<td>—</td>
+<td>-</td>
+</tr>
+<tr>
+<td>endTime</td>
+<td>beat</td>
+<td>结束拍；非 Hold 与开始拍相同</td>
+<td>开始拍（Hold 为开始拍 + 1）</td>
+<td>-</td>
+</tr>
+<tr>
+<td>positionX</td>
+<td>float</td>
+<td>横向坐标，标准范围约 ±675</td>
+<td>—</td>
+<td>-</td>
+</tr>
+<tr>
+<td>above</td>
+<td>int</td>
+<td>方向：Hold 为 0 下 / 1 上；其余为 1 上 / 2 下</td>
+<td>1</td>
+<td>-</td>
+</tr>
+<tr>
+<td>isFake</td>
+<td>0/1（或布尔）</td>
+<td>假音符，不判定</td>
+<td>0</td>
+<td>-</td>
+</tr>
+<tr>
+<td>speed</td>
+<td>float</td>
+<td>下落速度</td>
+<td>1</td>
+<td>-</td>
+</tr>
+<tr>
+<td>size</td>
+<td>float</td>
+<td>大小倍率，须大于零；只改变宽度（普通与高亮音符、Hold 头尾、预览与编辑区一致），尺寸控制曲线仍同时作用于宽高</td>
+<td>1</td>
+<td>-</td>
+</tr>
+<tr>
+<td>alpha</td>
+<td>int</td>
+<td>透明度 0–255，向零取整</td>
+<td>255</td>
+<td>-</td>
+</tr>
+<tr>
+<td>yOffset</td>
+<td>float</td>
+<td>Y 偏移</td>
+<td>0</td>
+<td>-</td>
+</tr>
+<tr>
+<td>visibleTime</td>
+<td>float</td>
+<td>提前可见时间（秒）；999999 表示无限</td>
+<td>999999</td>
+<td>-</td>
+</tr>
+<tr>
+<td>tint</td>
+<td>float[3]</td>
+<td>可选，音符贴图颜色混合（RGB），优先于 <code>color</code></td>
+<td>省略</td>
+<td>兼容</td>
+</tr>
+<tr>
+<td>color</td>
+<td>float[3]</td>
+<td>可选，音符贴图颜色混合（RGB）</td>
+<td>省略</td>
+<td>兼容</td>
+</tr>
+<tr>
+<td>hitsound / hitSound</td>
+<td>string</td>
+<td>可选，该音符使用的打击音效名；缺省按类型取 tap / drag / flick</td>
+<td>省略</td>
+<td>兼容</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>音符类型必须是 1–4，坐标必须是有限数字。</li>
+<li>结束拍早于开始拍、零时长 Hold 属于谱面检查中的错误；<code>positionX</code> 超过 ±675 给出警告。</li>
+<li>同一时刻、同一坐标、同方向上的同类音符重叠会被标为警告。</li>
+</ul>
+<h2 id="9-blockarealist">9. blockAreaList 噪域</h2>
+<p>噪域是 Next 扩展的区域性判定结构，使用全谱拍数和绝对坐标。含噪域的谱面 RPEVersion 至少为 220。</p>
+<pre><code class="language-json">{
+  &quot;Name&quot;: &quot;噪域 1&quot;,
+  &quot;bottomLeft&quot;: { &quot;x&quot;: -250, &quot;y&quot;: -150 },
+  &quot;topRight&quot;: { &quot;x&quot;: 250, &quot;y&quot;: 150 },
+  &quot;appearTime&quot;: [0, 0, 1],
+  &quot;disappearTime&quot;: [4, 0, 1],
+  &quot;isInvert&quot;: false,
+  &quot;activeIntervals&quot;: [
+    { &quot;startTime&quot;: [0, 0, 1], &quot;endTime&quot;: [2, 0, 1], &quot;readyFlash&quot;: 0.5 }
+  ],
+  &quot;moveXEvents&quot;: [], &quot;moveYEvents&quot;: [], &quot;rotateEvents&quot;: [],
+  &quot;scaleXEvents&quot;: [], &quot;scaleYEvents&quot;: []
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+<th>默认值</th>
+<th>加入版本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td>string</td>
+<td>噪域名称</td>
+<td><code>""</code></td>
+<td>Next（≥ 220）</td>
+</tr>
+<tr>
+<td>bottomLeft</td>
+<td>{x, y}</td>
+<td>矩形左下角绝对坐标</td>
+<td>—</td>
+<td>Next（≥ 220）</td>
+</tr>
+<tr>
+<td>topRight</td>
+<td>{x, y}</td>
+<td>矩形右上角绝对坐标</td>
+<td>—</td>
+<td>Next（≥ 220）</td>
+</tr>
+<tr>
+<td>appearTime</td>
+<td>beat</td>
+<td>出现拍</td>
+<td>—</td>
+<td>Next（≥ 220）</td>
+</tr>
+<tr>
+<td>disappearTime</td>
+<td>beat</td>
+<td>消失拍，不早于出现拍</td>
+<td>—</td>
+<td>Next（≥ 220）</td>
+</tr>
+<tr>
+<td>activeIntervals</td>
+<td>激活区间[]</td>
+<td>生效区间列表</td>
+<td><code>[]</code></td>
+<td>Next（≥ 220）</td>
+</tr>
+<tr>
+<td>isInvert</td>
+<td>bool</td>
+<td>反转噪域；同层内按状态集合合成，覆盖恰好一次时反转，覆盖两次及以上不反转</td>
+<td>false</td>
+<td>Next（≥ 220）</td>
+</tr>
+<tr>
+<td>moveXEvents / moveYEvents</td>
+<td>噪域事件[]</td>
+<td>移动 X / Y，缺省取噪域中心</td>
+<td><code>[]</code></td>
+<td>Next（≥ 220）</td>
+</tr>
+<tr>
+<td>rotateEvents</td>
+<td>噪域事件[]</td>
+<td>旋转（度），缺省 0</td>
+<td><code>[]</code></td>
+<td>Next（≥ 220）</td>
+</tr>
+<tr>
+<td>scaleXEvents / scaleYEvents</td>
+<td>噪域事件[]</td>
+<td>缩放倍率，缺省 1</td>
+<td><code>[]</code></td>
+<td>Next（≥ 220）</td>
+</tr>
+<tr>
+<td>editorPositionX</td>
+<td>float</td>
+<td>编辑器中噪域条目的横向位置</td>
+<td>省略</td>
+<td>Next</td>
+</tr>
+<tr>
+<td>layerId</td>
+<td>string</td>
+<td>所属噪域层标识，缺省为 <code>default</code></td>
+<td>省略</td>
+<td>Next（≥ 230）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="91-activeintervals">9.1 激活区间 activeIntervals</h3>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+<th>默认值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>startTime</td>
+<td>beat</td>
+<td>区间开始拍</td>
+<td>—</td>
+</tr>
+<tr>
+<td>endTime</td>
+<td>beat</td>
+<td>区间结束拍，不早于开始拍</td>
+<td>—</td>
+</tr>
+<tr>
+<td>readyFlash</td>
+<td>float 或 bool</td>
+<td>预备闪烁时长（秒），<code>true</code> 为 0.5 秒，<code>false</code> 为 0</td>
+<td>0.5</td>
+</tr>
+</tbody>
+</table>
+<p>区间与生命周期取交集；起点相同的多个区间会被合并（结束取最大、预备闪烁取最大）。零时长区间（首尾拍相同且落在生命周期内）会被保留：它仍有预备闪烁，到达该时刻后结束，不产生持续激活，也不截断其他激活段；这是编辑区概览与两种预览共用的时间规则。噪域状态依次为 <code>hiddenBefore</code> → <code>disabled</code> → <code>ready</code>（预备闪烁）→ <code>active</code> → <code>hiddenAfter</code>。</p>
+<h3 id="92">9.2 噪域事件</h3>
+<p>噪域内部事件在普通事件字段之外还支持：</p>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>anchor</td>
+<td>{x, y}</td>
+<td>旋转、缩放的锚点，缺省为噪域中心；仅旋转与缩放事件可用</td>
+</tr>
+<tr>
+<td>transformStart / transformEnd</td>
+<td>float</td>
+<td>变换参考值，仅旋转与缩放事件可用</td>
+</tr>
+<tr>
+<td>transformStep</td>
+<td>bool</td>
+<td>标记为零时长的瞬时累计步骤，仅旋转与缩放的零时长事件可用</td>
+</tr>
+<tr>
+<td>inst</td>
+<td>0/1</td>
+<td>钩定，首尾值必须相同</td>
+</tr>
+</tbody>
+</table>
+<p>约束：缓动编号须在 1–29 内；缓动边界须满足 0 ≤ 左 &lt; 右 ≤ 1；同一轨道内事件不得时间重叠，也不得同起点冲突（除非前一个是标记了 <code>transformStep</code> 的零时长事件）。</p>
+<p>语义要点：</p>
+<ul>
+<li>旋转与缩放的首段确定方向与尺寸，后续段按角度差和倍率比围绕锚点累计中心轨迹；移动最后叠加绝对坐标偏移。</li>
+<li>调整生命周期不会裁剪内部数据；内部事件超出生命周期时，原数据保留，仅限制显示范围，并在谱面检查和导出时提醒。</li>
+<li><strong>同层内各状态集合分别合成</strong>：普通噪域覆盖至少一次即有效；反转噪域覆盖恰好一次时才反转，覆盖两次及以上不反转；预备状态同时计入"未激活"集合。</li>
+<li><strong>层之间互不抵消</strong>：各层独立合成，再按 <code>noiseAreaLayers</code> 的列表顺序叠加。层内噪域的 <code>layerId</code> 缺省为 <code>default</code>，新噪域放入第一个层；删除层时可将其噪域转入其他层。</li>
+<li>噪域的渲染还原尚未完成。</li>
+</ul>
+<h3 id="93">9.3 噪域图案与噪域追踪</h3>
+<p>两个生成工具不引入新的谱面字段，产出仍是普通结构：</p>
+<ul>
+<li><strong>噪域图案</strong>：将文字或图片二值化，拟合为互不重叠的普通矩形噪域（可统一指定目标层、反转与预备闪烁；激活区间相对各块的出现拍设置）。</li>
+<li><strong>噪域追踪</strong>：将判定线或音符在指定拍数区间内的位置与旋转，拟合为某个噪域的普通移动 / 旋转事件（宽高按中心对称，采样精度可调）。</li>
+<li>生成的噪域与事件会写入 <code>blockAreaList</code>，一次可撤销；后续修改目标不会自动改写已生成的噪域，需要重新生成。字体与图片只在本机处理，结果不依赖它们。</li>
+</ul>
+<h3 id="94-noiseareaoptions">9.4 noiseAreaOptions</h3>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+<th>默认值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ignoreTripleInversion</td>
+<td>bool</td>
+<td>忽略三重反转；由官方 v3 谱面转换而来时置为 true</td>
+<td>省略</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-noisearealayers">10. noiseAreaLayers 噪域层</h2>
+<p>噪域层为噪域指定皮肤与参数，含此字段的谱面 RPEVersion 至少为 230。缺省时等效于一个 <code>default</code> 层。</p>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+<th>默认值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>id</td>
+<td>string</td>
+<td>层标识，非空且不可重复</td>
+<td>—</td>
+</tr>
+<tr>
+<td>name</td>
+<td>string</td>
+<td>层名称</td>
+<td>—</td>
+</tr>
+<tr>
+<td>skin</td>
+<td>string</td>
+<td>皮肤路径，必须形如 <code>shader/&lt;皮肤名&gt;</code></td>
+<td><code>""</code></td>
+</tr>
+<tr>
+<td>parameters</td>
+<td>JsonObject</td>
+<td>皮肤参数：数值，或 2 / 4 个数字的数组</td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td>channel</td>
+<td>string</td>
+<td>渲染通道：<code>normal</code> 或 <code>low</code></td>
+<td><code>normal</code></td>
+</tr>
+<tr>
+<td>skinPresets</td>
+<td>JsonObject</td>
+<td>按皮肤路径记录的参数与通道，切换皮肤时恢复</td>
+<td><code>{}</code></td>
+</tr>
+</tbody>
+</table>
+<p>约束：至少保留一个层；噪域引用的层标识必须存在；皮肤参数中的 <code>touchReleaseDuration</code> 不得为负。</p>
+<p>补充约定：</p>
+<ul>
+<li>皮肤资源保存在谱面的 <code>shader/&lt;皮肤名&gt;/</code> 下（根目录含 <code>main.glsl</code>，可有 <code>config.json</code>），随谱面库、恢复副本和 PEZ 携带；JSON 只保存引用，跨设备携带皮肤请导出 PEZ。</li>
+<li>皮肤列表按 <code>config.json</code> 中的 <code>author</code> 显示为「皮肤名(作者名)」；未提供作者时只显示名字。</li>
+<li><code>skinPresets</code> 按皮肤路径记住改过的参数与通道，随谱面保存与导出；换皮肤、启用简易渲染或恢复默认参数都不会删除已记住的修改。</li>
+<li>层的「隐藏」与「暂用简易渲染」只是预览期选项，不写入谱面或设置，重新进入谱面时重置。</li>
+</ul>
+<h2 id="11-globalevents">11. globalEvents 全局事件</h2>
+<p>全局事件不属于任何判定线，不受当前线、事件层、判定线 BPM 倍率或多线模式影响，时间使用谱面 BPM 表与拍数。仅在实际写入持久化事件时新增该字段；包含它的 Next 文件 RPEVersion 至少为 240。</p>
+<pre><code class="language-json">{
+  &quot;globalEvents&quot;: {
+    &quot;version&quot;: 1,
+    &quot;types&quot;: {
+      &quot;example/wind&quot;: {
+        &quot;name&quot;: &quot;Wind · Writer&quot;,
+        &quot;width&quot;: 120,
+        &quot;source&quot;: { &quot;kind&quot;: &quot;mod&quot;, &quot;id&quot;: &quot;example&quot;, &quot;name&quot;: &quot;Wind&quot;, &quot;author&quot;: &quot;Writer&quot;, &quot;version&quot;: &quot;1.0.0&quot; },
+        &quot;columns&quot;: {
+          &quot;x&quot;: {
+            &quot;name&quot;: &quot;X&quot;, &quot;valueType&quot;: &quot;number&quot;,
+            &quot;events&quot;: [{ &quot;startTime&quot;: [4,0,1], &quot;endTime&quot;: [8,0,1], &quot;start&quot;: 0, &quot;end&quot;: 12, &quot;easingType&quot;: 1 }]
+          }
+        }
+      }
+    }
+  }
+}
+</code></pre>
+<h3 id="111">11.1 根对象</h3>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>version</td>
+<td>int</td>
+<td>协议版本，目前为 1</td>
+</tr>
+<tr>
+<td>types</td>
+<td>JsonObject</td>
+<td>类型字典，键为 <code>&lt;模组 id&gt;/&lt;类型本地 id&gt;</code>，内置类型前缀为 <code>rpen/</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="112-type">11.2 类型 type</h3>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>name</td>
+<td>string</td>
+<td>显示名，非空</td>
+</tr>
+<tr>
+<td>source</td>
+<td>JsonObject</td>
+<td>来源：<code>kind</code>（<code>builtin</code> / <code>mod</code>）、<code>id</code>、<code>name</code>，模组来源还须有 <code>author</code> 与 <code>version</code></td>
+</tr>
+<tr>
+<td>columns</td>
+<td>JsonObject</td>
+<td>列字典，键为列 id</td>
+</tr>
+<tr>
+<td>width</td>
+<td>float</td>
+<td>可选列宽，24–2048 CSS 像素</td>
+</tr>
+<tr>
+<td>description</td>
+<td>string</td>
+<td>可选说明</td>
+</tr>
+</tbody>
+</table>
+<p>类型 id 与列 id 以小写字母开头，随后允许小写字母、数字、点、下划线、连字符，最长 96 字符；命名空间必须与来源一致。模组新增的持久化全局事件必须标识来源模组，不得伪造。</p>
+<h3 id="113-column">11.3 列 column</h3>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>name</td>
+<td>string</td>
+<td>列名，非空</td>
+</tr>
+<tr>
+<td>events</td>
+<td>JsonArray</td>
+<td>事件数组</td>
+</tr>
+<tr>
+<td>valueType</td>
+<td>string</td>
+<td><code>number</code>（默认）/ <code>text</code> / <code>boolean</code> / <code>color</code> / <code>json</code></td>
+</tr>
+<tr>
+<td>defaultValue</td>
+<td>同 valueType</td>
+<td>默认依次为 0、<code>""</code>、false、<code>[255,255,255]</code>、null</td>
+</tr>
+<tr>
+<td>min / max / step</td>
+<td>float</td>
+<td>数值约束与步长，step 大于 0</td>
+</tr>
+<tr>
+<td>width</td>
+<td>float</td>
+<td>列宽，覆盖类型 width</td>
+</tr>
+<tr>
+<td>timelineLabel</td>
+<td>string</td>
+<td>时间轴短标题</td>
+</tr>
+<tr>
+<td>overlap</td>
+<td>bool</td>
+<td>新建时是否允许区间重叠，默认 false</td>
+</tr>
+</tbody>
+</table>
+<h3 id="114">11.4 事件</h3>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>startTime / endTime</td>
+<td>beat</td>
+<td>首尾拍，结束拍不早于开始拍</td>
+</tr>
+<tr>
+<td>start / end</td>
+<td>同 valueType</td>
+<td>首尾值，必需</td>
+</tr>
+<tr>
+<td>easingType / easingLeft / easingRight / bezier / bezierPoints</td>
+<td>—</td>
+<td>与普通事件一致</td>
+</tr>
+<tr>
+<td>其他</td>
+<td>任意 JSON</td>
+<td>由提供方约定，只能是可保存的 JSON 数据</td>
+</tr>
+</tbody>
+</table>
+<p>约束：数值必须有限；颜色为三个 0–255 的 RGB 数组；不得包含函数、DOM、循环引用、NaN、Infinity。</p>
+<p>未加载的类型以只读方式保留，保存时完整保留其字段。占位类型 <code>rpen/placeholder</code> 仅存当前会话，不写入导出文件。原 RPE 导出须明确勾选在副本中移除全局事件。</p>
+<p>内置模组「三维摄像机」注册 <code>spatial-camera/position</code>、<code>/rotation</code>、<code>/lens</code> 三类共七列（位置 X/Y/Z、偏航、俯仰、画面倾斜、视角），并把「UI 和背景跟随谱面」这一按谱面独立的开关写在类型级自定义字段上（如 <code>types['spatial-camera/lens'].settings.followChart</code>）。这类字段属于提供方约定的额外数据，Next JSON / PEZ 会完整保存，停用模组后仍以只读形式保留。</p>
+<h2 id="12">12. 着色器事件</h2>
+<p>着色器事件可以出现在三处根级数组（<code>effects</code>、<code>shaderEvents</code>、<code>META.effects</code>）以及判定线 <code>extended.paintEvents</code> 中。导入时若谱面本身没有 <code>effects</code>，编辑器会读取同目录的 <code>extra.json</code> 并挂到 <code>chart.effects</code>。</p>
+<table>
+<thead>
+<tr>
+<th>字段名</th>
+<th>类型</th>
+<th>说明</th>
+<th>默认值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>shader</td>
+<td>string</td>
+<td>着色器名或路径，内置名见下</td>
+<td>—</td>
+</tr>
+<tr>
+<td>start / startTime</td>
+<td>beat 或数值</td>
+<td>开始时间</td>
+<td>—</td>
+</tr>
+<tr>
+<td>end / endTime</td>
+<td>beat 或数值</td>
+<td>结束时间</td>
+<td>start</td>
+</tr>
+<tr>
+<td>line</td>
+<td>int</td>
+<td>所属判定线；缺失时按着色器在内置表中的序号对判定线数取模</td>
+<td>序号</td>
+</tr>
+<tr>
+<td>vars</td>
+<td>JsonObject</td>
+<td>参数字典，值为常量或事件轨道数组</td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td>global</td>
+<td>bool</td>
+<td>全局着色器</td>
+<td>false</td>
+</tr>
+<tr>
+<td>order</td>
+<td>int</td>
+<td>叠加顺序</td>
+<td>0</td>
+</tr>
+<tr>
+<td>clone</td>
+<td>bool</td>
+<td>使用同一着色器的第二份实例（<code>_2</code> 变体）</td>
+<td>false</td>
+</tr>
+<tr>
+<td>sourceName</td>
+<td>string</td>
+<td>原始着色器路径或名称</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>渲染顺序</strong>：音符与判定线 → 第一层 shader → 游戏 UI → 噪域 → 第二层 shader；<code>global</code> 为真的事件在第二层执行，每层内重叠事件按顺序叠加（含同类型）。噪域皮肤读取的正是前面已完成的整幅预览画面。</li>
+<li>内置着色器名（小写下划线）共 50 个，例如 <code>chromatic</code>、<code>circle_blur</code>、<code>fisheye</code>、<code>glitch</code>、<code>grayscale</code>、<code>noise</code>、<code>pixel</code>、<code>radial_blur</code>、<code>shockwave</code>、<code>vignette</code>，以及各自的 <code>_2</code> 变体，还有 <code>liquid</code>、<code>flowing</code>、<code>image_noise</code>、<code>snow</code>、<code>glow_effect</code>、<code>flip</code>、<code>night_vision</code>、<code>scanline</code>、<code>rain</code>、<code>rainbow</code>、<code>flare</code>、<code>underwater</code>、<code>fog</code>、<code>kaleidoscope</code>、<code>emboss</code>、<code>sobel</code>、<code>oil_painting</code>、<code>distortion</code>、<code>hologram</code>、<code>burn</code>、<code>camera</code>、<code>lightning</code>、<code>old_tv</code>、<code>bokeh</code>、<code>neon</code>、<code>heat_distortion</code>、<code>rays</code>、<code>color_shift</code>、<code>wave</code>、<code>two_tone</code>。名称会做规范化（去扩展名、驼峰转下划线、个别别名映射）。</li>
+<li><code>vars</code> 中的每一项既可以是常量，也可以是事件轨道数组（含 <code>startTime</code> / <code>endTime</code> / <code>start</code> / <code>end</code> / 缓动字段）；常量在内部被当作整段常量轨道处理。</li>
+<li>重叠事件按顺序叠加，包括同类型着色器。shader 仅作用于预览区域。</li>
+</ul>
+<h2 id="13_1">13. 版本与兼容</h2>
+<table>
+<thead>
+<tr>
+<th>RPEVersion</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&lt; 100</td>
+<td>旧版事件语义，预览会标注限制</td>
+</tr>
+<tr>
+<td>170</td>
+<td>Next 新建谱面的默认版本；也是原 RPE 兼容导出的版本上限</td>
+</tr>
+<tr>
+<td>210</td>
+<td>谱面含整体曲线轨迹</td>
+</tr>
+<tr>
+<td>220</td>
+<td>谱面含噪域（未显式使用噪域层时）</td>
+</tr>
+<tr>
+<td>230</td>
+<td>谱面含显式噪域层 <code>noiseAreaLayers</code></td>
+</tr>
+<tr>
+<td>240</td>
+<td>谱面含全局事件</td>
+</tr>
+</tbody>
+</table>
+<p>规则：</p>
+<ul>
+<li>序列化时取 <code>max(META.RPEVersion, 各特性所需版本)</code> 自动提升，因此手动写入新结构后版本号会被补齐。</li>
+<li>噪域版本取决于是否显式写了 <code>noiseAreaLayers</code>：有则至少 230，否则至少 220。</li>
+<li>原 RPE 导出：<code>RPEVersion ≥ 200</code> 一律降为 170，并删除 <code>blockAreaList</code>、<code>noiseAreaLayers</code>、<code>noiseAreaOptions</code>、<code>globalEvents</code>；轨迹展开为普通事件。</li>
+<li>原 RPE 导出遇到噪域或已写入的全局事件时会报错，必须在导出窗口明确选择「移除噪域」／「移除全局事件」，且只修改导出副本。</li>
+<li><strong>Bezier 极限控制点兼容处理（Phira）</strong>：原 RPE JSON / PEZ 导出可选，默认关闭。开启后仅在导出副本中把退化或接近退化的 X 控制点（<code>bezierPoints[0]</code>、<code>bezierPoints[2]</code>）向内钳制到 <code>[margin, 1 - margin]</code>，Y 控制点与事件首尾值保留；保护距离默认 0.05，可调 0.001–0.25。该处理会改变曲线，Next 导出与编辑中的原曲线不受影响。</li>
+<li>导出提供四种组合：Next JSON、Next PEZ、原 RPE JSON、原 RPE PEZ。PEZ 包含所需资源（可勾选附带未使用文件），JSON 不包含音乐和曲绘；两者都不覆盖谱面库中的项目。</li>
+<li>PEZ 导入时可含噪域；官方 v3 JSON / ZIP / PEZ 会自动转换关键帧、坐标、缓动和音乐时间并匹配媒体。</li>
+</ul>
+<h2 id="14-pez-infotxt">14. PEZ 谱面包与 info.txt</h2>
+<p>PEZ 是 ZIP 包，导出时自动在根目录生成 <code>info.txt</code>，同步谱面信息、标识和资源路径。首行为 <code>#</code>，随后每行一个 <code>键: 值</code>：</p>
+<table>
+<thead>
+<tr>
+<th>键</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Name</td>
+<td>谱面名称</td>
+</tr>
+<tr>
+<td>Path</td>
+<td>项目标识；取自标识名、原 info.txt 的 Path 或 META.id，非法时回退为名称与文件名的校验和</td>
+</tr>
+<tr>
+<td>Song</td>
+<td>音乐文件路径</td>
+</tr>
+<tr>
+<td>Picture</td>
+<td>曲绘（背景）路径</td>
+</tr>
+<tr>
+<td>Chart</td>
+<td>谱面文件名</td>
+</tr>
+<tr>
+<td>Level</td>
+<td>难度</td>
+</tr>
+<tr>
+<td>Composer</td>
+<td>曲师</td>
+</tr>
+<tr>
+<td>Charter</td>
+<td>谱师</td>
+</tr>
+<tr>
+<td>Illustration</td>
+<td>曲绘画师</td>
+</tr>
+</tbody>
+</table>
+<p>其他约定：</p>
+<ul>
+<li>着色器事件写入同目录 <code>extra.json</code> 的 <code>effects</code> 数组（与谱面文件同级）；自 0.13.0 起 <code>extra.json</code> 还会写入排序后的 <code>bpm</code> 数组（每项 <code>{ time, bpm }</code>），即使本次没有效果事件，只要已存在 <code>extra.json</code> 也会同步它。</li>
+<li>「包含未使用的文件和素材」默认关闭：PEZ 只保留当前谱面、<code>info.txt</code> 及其引用的音乐、曲绘、贴图、音效和噪域皮肤依赖（含已分配皮肤的低性能通道与 <code>main.glsl</code> / <code>config.json</code> 引用的文件）；记住但未启用的皮肤不会被打包。勾选后才打包其他文件。</li>
+<li>导入时默认忽略 <code>AutoSave_*.json/pec</code>（含配套 extra）及 <code>.json/pec.bak/backup</code> 文件，可在「导入与导出」中开启包含它们。</li>
+<li>导入 ZIP / PEZ 会在解压前检查目录，超大体积、文件数或异常压缩倍率会先请求确认。</li>
+<li>供原 RPE 使用时应先载入音乐与曲绘。</li>
+</ul>
+<h2 id="15_1">15. 可导入的其他格式</h2>
+<table>
+<thead>
+<tr>
+<th>来源</th>
+<th>识别方式</th>
+<th>转换要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RPE / Next JSON</td>
+<td>文本以 <code>{</code> 开头，且不是官方 v3</td>
+<td>直接解析</td>
+</tr>
+<tr>
+<td>官方 v3 JSON</td>
+<td>有 <code>formatVersion</code> 且无 <code>META</code></td>
+<td>仅支持非空的 <code>formatVersion: 3</code>；拍数按 32 分音符折算，坐标与时间换算后写入，噪域一并转换，<code>noiseAreaOptions.ignoreTripleInversion</code> 置为 true</td>
+</tr>
+<tr>
+<td>RPE 旧三元拍数文本</td>
+<td>首行 offset，存在 5 段 <code>bp</code> 行</td>
+<td>解析 <code>n1</code>–<code>n4</code>、<code>cx</code>/<code>cy</code>/<code>cr</code>/<code>ca</code>/<code>cv</code>/<code>cw</code>/<code>ch</code>/<code>cc</code>/<code>ct</code>、<code>li</code>/<code>ln</code>/<code>lg</code>；无法识别的命令会中止导入以避免丢数据</td>
+</tr>
+<tr>
+<td>PEC 文本</td>
+<td>首行 offset，无 5 段 <code>bp</code> 行</td>
+<td>转换坐标与事件；<code>offset</code> 额外减去 175</td>
+</tr>
+</tbody>
+</table>
+<p>转换来源会记入 <code>rpeNextLegacySource</code>：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>format</td>
+<td><code>phigros-v3</code> / <code>rpe-fraction-text</code> / <code>pec</code></td>
+</tr>
+<tr>
+<td>document / text</td>
+<td>原始文档或文本</td>
+</tr>
+<tr>
+<td>ignoredByOriginal</td>
+<td>旧文本中被忽略的行（可选）</td>
+</tr>
+</tbody>
+</table>
+<p>带此字段的谱面导出 PEZ 时，谱面文件会被命名为 <code>*.rpe.json</code>。</p>
+<h2 id="16_1">16. 校验与谱面检查</h2>
+<p><strong>读取时的硬性校验</strong>（失败即拒绝打开）：</p>
+<ul>
+<li>必须有 <code>META</code> 对象；<code>judgeLineList</code> 必须是数组。</li>
+<li>BPMList 至少一项且 BPM 大于零；<code>META.offset</code> 必须是毫秒数。</li>
+<li>拍数必须是 <code>[整数, 分子, 正分母]</code>，分母为正。</li>
+<li>事件的首尾值类型需与轨道匹配；<code>textEvents</code> 为字符串，<code>colorEvents</code> 为三个数字。</li>
+<li>判定线 <code>bpmfactor</code> 大于零，<code>anchor</code> 为两个有限数字。</li>
+<li>噪域、噪域层、全局事件的结构校验（见各章节）。</li>
+<li>轨迹必须位于 X 轨道且 <code>version</code> 为 1，段数在 4–8192 内。</li>
+</ul>
+<p><strong>谱面检查（diagnose）</strong>中的问题：</p>
+<table>
+<thead>
+<tr>
+<th>级别</th>
+<th>问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>错误</td>
+<td>音符结束拍早于开始拍；零时长 Hold；事件时间重叠；父线无效或循环引用；着色器结束拍早于开始拍</td>
+</tr>
+<tr>
+<td>警告</td>
+<td>音符超出标准横向范围（±675）；同位置同时音符重叠；噪域生命周期或矩形面积为零；噪域内部时间超出生命周期</td>
+</tr>
+<tr>
+<td>提示</td>
+<td>同拍重复 BPM（运行时取最后一项）</td>
+</tr>
+</tbody>
+</table>
+<p>预览还会标注当前谱面用到的、可能不被完整还原的特性，例如自定义贴图混色、GIF、未知 UI 绑定、GIF 进度、自定义字体、音符贴图颜色混合、旧版事件语义等。</p>
+<h2 id="17-0130">17. 0.13.0 的变化与不写入谱面的功能</h2>
+<h3 id="171-012x">17.1 相对 0.12.x 的格式相关变化</h3>
+<table>
+<thead>
+<tr>
+<th>变化</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>噪域同层合成</td>
+<td>改为按状态集合分别合成：普通覆盖 ≥1 次有效；反转覆盖恰好 1 次才反转，≥2 次不反转；预备状态同时计入未激活集合</td>
+</tr>
+<tr>
+<td>噪域层之间</td>
+<td>各层独立合成，按列表顺序叠加，层之间不抵消；新噪域放入第一个层，删除层时可转入其他层</td>
+</tr>
+<tr>
+<td>激活区间</td>
+<td>起点相同的区间被合并（结束取最大、预备闪烁取最大）；零时长区间保留，仍有预备闪烁，到点结束且不截断其他段</td>
+</tr>
+<tr>
+<td>噪域皮肤</td>
+<td>资源存放于 <code>shader/&lt;皮肤名&gt;/</code>，列表按 <code>config.json</code> 的 <code>author</code> 显示；<code>skinPresets</code> 记住改过的参数与通道</td>
+</tr>
+<tr>
+<td>噪域图案 / 追踪</td>
+<td>新增生成工具，产出仍是普通噪域与普通移动 / 旋转事件，不引入新字段</td>
+</tr>
+<tr>
+<td>原 RPE 导出</td>
+<td>新增 Bezier 极限控制点兼容处理（Phira），默认关闭，只钳制 X 控制点</td>
+</tr>
+<tr>
+<td><code>extra.json</code></td>
+<td>除 <code>effects</code> 外写入排序后的 <code>bpm</code>（<code>{ time, bpm }</code>）</td>
+</tr>
+<tr>
+<td>PEZ 资源</td>
+<td>默认只含被引用资源（含噪域皮肤依赖与音效）；导入默认忽略自动保存与备份谱面文件</td>
+</tr>
+<tr>
+<td>shader</td>
+<td>明确两层渲染顺序：音符与判定线 → 第一层 → 游戏 UI → 噪域 → 第二层（全局 shader 在第二层）</td>
+</tr>
+<tr>
+<td>时间标记</td>
+<td>根字段 <code>markers</code>：<code>{ name, time }</code>，<code>time</code> 为全局谱面秒数</td>
+</tr>
+<tr>
+<td>音符</td>
+<td><code>hitsound</code> / <code>hitSound</code> 指定打击音效，<code>tint</code> 优先于 <code>color</code>；<code>size</code> 只改变宽度</td>
+</tr>
+</tbody>
+</table>
+<h3 id="172">17.2 不写入谱面文件的功能</h3>
+<p>以下数据保存在本机或独立存储中，不进入谱面 JSON，也不会随谱面导出：</p>
+<ul>
+<li><strong>AI 辅助</strong>：对话、API Key、模型与上下文设置（但 AI 通过原生工具产生的修改会写入谱面并进入撤销历史）。</li>
+<li><strong>音频分析</strong>：声部分离结果、音源勾选、采音候选与节奏草稿。</li>
+<li><strong>音符皮肤与打击音效</strong>：选用与编辑只存本机；谱面上通过 <code>hitsound</code> 指定的自定义音效名仍会保留并参与导出。</li>
+<li><strong>编辑器皮肤、热键、帧率等个人设置</strong>；模组包本身与其启用状态同样是独立数据（模组写入谱面的全局事件、自定义字段会保留）。</li>
+</ul>
+<hr />
+<p><em>RPE Next 由 cmdysj 在 Re:PhiEdit（原版 RPE）之上重构。本文档由 DVD 提供 <code>kclg-YSJ/rpe-next</code> 仓库文件，与 AI 助手协作整理完成；内容以该仓库的实现为准，仅供非商业用途参考。</em></p>
+  </main>
+</div>
+<script>
+document.querySelectorAll('#topbar button').forEach(function (button) {
+  button.onclick = function () {
+    document.body.className = button.dataset.theme;
+    document.querySelectorAll('#topbar button').forEach(function (other) { other.classList.remove('active'); });
+    button.classList.add('active');
+  };
+});
+</script>
+</body>
+</html>
