@@ -19,7 +19,7 @@
     "build:engine": "npm --prefix engine run build",
     "dev": "npm --prefix engine run dev",
     "serve": "node scripts/serve.mjs engine/dist 5188",
-    "test": "node --test --test-reporter=spec \"engine/tests/*.test.mjs\""
+    "test": "node scripts/test.mjs"
   },
   "keywords": [
     "phigros",
