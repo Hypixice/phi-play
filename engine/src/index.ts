@@ -799,14 +799,14 @@ function tintedEffectFrame(sprite: ScaledNote, color: string): HTMLCanvasElement
  * 旧实现用 `noteScaleRatio * 6.6` 乘上「帧的实际像素」，导致效果大小完全取决于资源包里 hit_fx 图集的原始尺寸：
  * 占位图 256px 帧只有 ~23px，官方 3000px 单图却糊满屏幕。
  * 现在按 phire（core/resource.rs）的口径定尺寸：主特效 ≈ 0.4 屏高，正好一个音符宽度出头。 */
-const HIT_FX_SIZE = 1.05;
+const HIT_FX_SIZE = 1.4;
 /** 打击粒子完全照 phire 的参数（core/resource.rs · ParticleEmitter + particle.rs 积分方式）：
  *  尺寸 = 屏高/44；初速 2.0 屏高/秒（±30% 随机）；每音符 4 颗；寿命 = 特效时长。
  *  注意 phire 的 linear_accel 是【沿速度方向】乘 dt 施加的阻尼（`vel += vel * a(t) * dt`），
  *  不是匀减速：a(t) = -(1.6(1-t⁴))² ⇒ v(t) = 2·exp(-2.56(t - 0.4t⁵ + t⁹/9))。
  *  位移 s(t) 是其数值积分，0.5s 寿命下总共约 0.19 屏高（此前按匀减速积分错算成了 0.86 屏高）。 */
-const HIT_PARTICLE_SIZE = 1;
-const HIT_PARTICLE_SPREAD = 1;
+const HIT_PARTICLE_SIZE = 1.6;
+const HIT_PARTICLE_SPREAD = 0.55;
 const HIT_PARTICLE_CURVE = (() => {
   const N = 65;
   const step = 1 / (N - 1);

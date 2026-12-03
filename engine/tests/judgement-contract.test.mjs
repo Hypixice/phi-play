@@ -68,9 +68,13 @@ test('flip RPC reuses the existing X/Y mirror selector', () => {
 test('main hit effect is slightly larger than the note scale', () => {
   // 特效屏幕尺寸 = 单帧像素 × 归一化系数 × 音符缩放。归一化按【单帧】宽度算，
   // 否则竖向图集（如内置占位图 256×7680）只得到 1/30 的尺寸，真图集又会糊屏。
-  assert.match(source, /const HIT_FX_SIZE = 1\.05;/);
-  assert.match(source, /const HIT_PARTICLE_SIZE = 1;/);
-  assert.match(source, /const HIT_PARTICLE_SPREAD = 1;/);
+  // 具体数值属于手感调参，只校验量级（避免每次微调都改测试）
+  const hitFxSize = Number((source.match(/const HIT_FX_SIZE = ([\d.]+);/) || [])[1]);
+  assert.ok(hitFxSize > 1 && hitFxSize < 2.5, 'HIT_FX_SIZE 应在 1~2.5 之间');
+  const particleSize = Number((source.match(/const HIT_PARTICLE_SIZE = ([\d.]+);/) || [])[1]);
+  assert.ok(particleSize > 0.5 && particleSize < 4, 'HIT_PARTICLE_SIZE 应在 0.5~4 之间');
+  const particleSpread = Number((source.match(/const HIT_PARTICLE_SPREAD = ([\d.]+);/) || [])[1]);
+  assert.ok(particleSpread > 0.2 && particleSpread < 2, 'HIT_PARTICLE_SPREAD 应在 0.2~2 之间');
   assert.match(source, /app\.noteScaleRatio \* HIT_FX_SIZE/);
   // 粒子单独在音符坐标域里放大，不再被主特效的缩放牵连
   assert.match(source, /ctxfg\.setTransform\(app\.noteScaleRatio, 0, 0, app\.noteScaleRatio, i\.offsetX, i\.offsetY\);/);
