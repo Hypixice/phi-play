@@ -800,11 +800,34 @@ function tintedEffectFrame(sprite: ScaledNote, color: string): HTMLCanvasElement
  * 占位图 256px 帧只有 ~23px，官方 3000px 单图却糊满屏幕。
  * 现在按 phire（core/resource.rs）的口径定尺寸：主特效 ≈ 0.4 屏高，正好一个音符宽度出头。 */
 const HIT_FX_SIZE = 1.05;
-/** 打击粒子完全照 phire 的参数（core/resource.rs · ParticleEmitter）：
- *  尺寸 = 屏高/44、初速 2.0 屏高/秒（±30% 随机）、减速 a(t) = -(1.6·(1-t⁴))²、寿命 = 特效时长、每音符 4 颗。
- *  扩散位移 s(t) = 2t - 1.28t² + 0.1707t⁶ - 0.02844t¹⁰（对上式积分一次），t=1 时约 0.86 屏高。 */
+/** 打击粒子完全照 phire 的参数（core/resource.rs · ParticleEmitter + particle.rs 积分方式）：
+ *  尺寸 = 屏高/44；初速 2.0 屏高/秒（±30% 随机）；每音符 4 颗；寿命 = 特效时长。
+ *  注意 phire 的 linear_accel 是【沿速度方向】乘 dt 施加的阻尼（`vel += vel * a(t) * dt`），
+ *  不是匀减速：a(t) = -(1.6(1-t⁴))² ⇒ v(t) = 2·exp(-2.56(t - 0.4t⁵ + t⁹/9))。
+ *  位移 s(t) 是其数值积分，0.5s 寿命下总共约 0.19 屏高（此前按匀减速积分错算成了 0.86 屏高）。 */
 const HIT_PARTICLE_SIZE = 1;
 const HIT_PARTICLE_SPREAD = 1;
+const HIT_PARTICLE_CURVE = (() => {
+  const N = 65;
+  const step = 1 / (N - 1);
+  const v = (t: number): number => 2 * Math.exp(-2.56 * (t - 0.4 * t ** 5 + t ** 9 / 9));
+  const curve = new Float32Array(N);
+  let acc = 0;
+  for (let i = 1; i < N; i++) {
+    const t0 = (i - 1) * step;
+    const t1 = i * step;
+    acc += (v(t0) + 4 * v((t0 + t1) / 2) + v(t1)) / 6 * step; // Simpson
+    curve[i] = acc;
+  }
+  return curve;
+})();
+/** 归一化时间 → 已飞行距离（单位：屏高 × 秒数） */
+function hitParticleTravel(tick: number): number {
+  const last = HIT_PARTICLE_CURVE.length - 1;
+  const x = Math.min(last, Math.max(0, tick) * last);
+  const i = Math.floor(x);
+  return HIT_PARTICLE_CURVE[i] + (HIT_PARTICLE_CURVE[Math.min(last, i + 1)] - HIT_PARTICLE_CURVE[i]) * (x - i);
+}
 const hitImageList = new HitEvents({ // 存放点击特效
   updateCallback: (i: HitImage) => nowTimeMS >= i.time + i.duration,
   iterateCallback(i: HitImage) {
@@ -833,8 +856,8 @@ const hitImageList = new HitEvents({ // 存放点击特效
       ? 1 - 0.2 * tick
       : tick < 0.8 ? 0.9 - 0.1 * (tick - 0.5) / 0.3 : 0.8 - 0.1 * (tick - 0.8) / 0.2;
     const particleSize = screenH / 44 * HIT_PARTICLE_SIZE * renderParameters['particle.size'] / 190 * sizeCurve * pxToUnits;
-    const decay = 2 * tick - 1.28 * tick * tick + 0.1707 * tick ** 6 - 0.02844 * tick ** 10;
-    const travel = screenH * HIT_PARTICLE_SPREAD * decay * renderParameters['particle.radius'] / 5 * pxToUnits;
+    const travel = screenH * HIT_PARTICLE_SPREAD * hitParticleTravel(tick) * (i.duration / 1000)
+      * renderParameters['particle.radius'] / 5 * pxToUnits;
     for (const j of i.direction) {
       // direction[0] 原本是 185~265 的随机数，这里折成 ±30% 的初速随机（phire initial_velocity_randomness = 0.3）
       const speed = 1 + (j[0] - 225) / 40 * 0.3;
@@ -1143,6 +1166,7 @@ function refreshNoiseContacts(): void {
     if (noiseBlockedPointers.has(key)) continue;
     if (!noiseBlockedAt(contact.x, contact.y)) continue;
     noiseBlockedPointers.add(key);
+    noiseHoverPress(key, contact.x, contact.y);
     // 已经开始的按压要中断（否则手指滑进噪域后原本那个音符还会被打出去）
     const pointer = hitPointerOf(contact.type, contact.id);
     hitManager.deactivate(pointer.type, pointer.id);
@@ -1155,9 +1179,9 @@ const noiseHovers: NoiseHover[] = Array.from({ length: 10 }, () => ({ finger: nu
 const NOISE_HOVER_TIME = 0.1;
 // 光环半径：0.22(局部半径) × 11.5(按下 scale) = 2.53 world；噪域世界高 10 world ⇒ 0.253 屏高
 const NOISE_HOVER_RADIUS = 0.253;
-// 手指光环：PhiraiAd render.rs:1697-1740 里 hover 是独立合成层（整屏可见、跟随手指），
-// 着色器里的 _TouchPos 只负责把覆盖区提亮/泛红，所以 2D 光斑与着色器是互补而非重复。
-const NOISE_HOVER_2D = true;
+// 手指光环 = 官方 touch.png 的白斑层，已按要求删除：现在只保留噪域着色器里的 _TouchGlow（红色光晕），
+// 不再叠加任何 2D 白光斑 / 撕裂切片，否则看起来像「白光晕 + 一块一块的红斑」。
+const NOISE_HOVER_2D = false;
 let noiseHoverTime = 0;
 
 /** 手指进入噪域：占用一个光环槽位（Phira: hover.animate(11.5)） */
@@ -1203,10 +1227,9 @@ function noiseHoverTick(): void {
     hover.elapsed = Math.min(NOISE_HOVER_TIME, hover.elapsed + dt);
     hover.scale = hover.start + (hover.target - hover.start) * (hover.elapsed / NOISE_HOVER_TIME);
   }
-  // 有手指按在**正在激活的噪域内** → 音乐低通（1500Hz），全部松开 → 恢复。
-  // 以前只看「有没有手指按下」，于是在没有噪域的谱面里、噪域外按下也会把音乐闷掉，
-  // 听起来就是「到处都有噪域效果」。
-  const anyInNoise = noiseHovers.some(hover => hover.finger != null && noiseBlockedAt(hover.x, hover.y));
+  // 有手指被噪域捕获按住（哪怕已划出噪域或噪域已消失，直到松手）→ 音乐低通（1500Hz），全部松开 → 恢复。
+  // 以前只看「有没有手指按在噪域内」，于是按住后噪域消失音频就立刻恢复，和「操作仍然无效」的机制不一致。
+  const anyInNoise = noiseBlockedPointers.size > 0;
   enableNoiseMusicFilter(anyInNoise);
 }
 
@@ -1344,11 +1367,10 @@ interact.setMouseEvent({
     const idx = evt.button;
     const { x, y } = getPos(evt);
     trackNoiseContact(`mouse${idx}`, { x, y, type: 'mouse', id: idx });
-    // 手指光环跟随手指、整屏可见（PhiraiAd 的 hover 是独立合成层，不限于噪域内）。
-    noiseHoverPress(`mouse${idx}`, x, y);
-    // 噪域内的按下被吞掉（区域 active 时）
+    // 噪域内的按下被吞掉（区域 active 时）；只有被噪域吃掉的手指才点亮光环。
     if (noiseBlockedAt(x, y)) {
       noiseBlockedPointers.add(`mouse${idx}`);
+      noiseHoverPress(`mouse${idx}`, x, y);
       return;
     }
     if (idx === 1) hitManager.activate('mouse', 4, x, y);
@@ -1364,9 +1386,10 @@ interact.setMouseEvent({
       if (!noiseContacts.has(key) || (idx & (1 << button)) === 0) continue;
       trackNoiseContact(key, { x, y, type: 'mouse', id: button });
     }
-    // 任何按住的指针都拖动自己的光环（不要求落在噪域里）。
+    // 任何按住并被噪域捕获的指针都拖动自己的光环（离开噪域/噪域消失后仍跟随，直到松手）。
     for (let button = 0; button < 3; button++) {
       if (!noiseContacts.has(`mouse${button}`) || (idx & (1 << button)) === 0) continue;
+      if (!noiseBlockedPointers.has(`mouse${button}`)) continue;
       noiseHoverMove(`mouse${button}`, x, y);
     }
     for (let i = 1; i < 32; i <<= 1) {
@@ -1409,10 +1432,9 @@ interact.setTouchEvent({
     for (const touch of evt.changedTouches) {
       const { x, y } = getPos(touch);
       trackNoiseContact(`touch${touch.identifier}`, { x, y, type: 'touch', id: touch.identifier });
-      // 光环整屏跟随手指（见上方 NOISE_HOVER_2D 注释）。
-      noiseHoverPress(`touch${touch.identifier}`, x, y);
       if (noiseBlockedAt(x, y)) {
         noiseBlockedPointers.add(`touch${touch.identifier}`);
+        noiseHoverPress(`touch${touch.identifier}`, x, y);
         continue;
       }
       hitManager.activate('touch', touch.identifier, x, y);
@@ -1423,8 +1445,11 @@ interact.setTouchEvent({
     for (const touch of evt.changedTouches) {
       const { x, y } = getPos(touch);
       trackNoiseContact(`touch${touch.identifier}`, { x, y, type: 'touch', id: touch.identifier });
-      noiseHoverMove(`touch${touch.identifier}`, x, y);
-      if (noiseBlockedPointers.has(`touch${touch.identifier}`)) continue;
+      if (noiseBlockedPointers.has(`touch${touch.identifier}`)) {
+        // 已被噪域捕获：光环跟随手指（即使手指已经划出噪域或噪域已消失），操作继续无效直到松手
+        noiseHoverMove(`touch${touch.identifier}`, x, y);
+        continue;
+      }
       hitManager.moving('touch', touch.identifier, x, y);
     }
   },
@@ -2244,7 +2269,11 @@ function loopCanvas() {
         // 手指光晕交给着色器做（官方的 hover 覆盖 + 触摸泛红），坐标换算到「x 乘 W/H、y 0..1」空间
         const noiseTouches = noiseHovers
           .filter((h) => h.scale > 0.01)
-          .map((h) => ({ x: h.x / canvasfg.height, y: 1 - h.y / canvasfg.height }));
+          // 着色器里 hoverSample 用的是 uv 空间：顶点着色器 uv = ((x+1)/2, (1-y)/2)，
+          // 即 uv.y=0 在**屏幕顶部**、1 在底部，且 p = uv * _ScreenParams.xy / _ScreenParams.yy
+          // 所以 x 要除以画布高度、y 也用「离顶部的高度」直接除，不能再做 1- 翻转，
+          // 否则手指光环会上下颠倒（之前就是这样，屏幕下方按下却在屏幕上方发光）。
+          .map((h) => ({ x: h.x / canvasfg.height, y: h.y / canvasfg.height }));
         const previousSmoothing = ctxfg.imageSmoothingEnabled;
         const previousQuality = ctxfg.imageSmoothingQuality;
         // 1) Ready（激活前 0.5s）：官方主着色器的 ready 变体 —— 填充/描边/发光/位移全被替换成 0，
