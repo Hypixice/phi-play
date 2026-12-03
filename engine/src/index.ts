@@ -20,6 +20,7 @@ import { Checkbox, HitEvents, HitFeedback, HitImage, HitWord, ScaledNote, Status
 import { Stage } from '@/components/Stage';
 import { checkSupport } from '@/utils/checkSupport';
 import { adjustSize } from '@/utils/adjustSize';
+import { rpeEase } from '@/utils/easing';
 import { describeVideo, getVideoPoster, prepareVideos } from '@/utils/VideoPreload';
 import type { VideoSnapshot } from '@/utils/VideoPreload';
 import { fixme } from '@/utils/fixme';
@@ -3539,56 +3540,6 @@ interface LineControlValues { alpha: number; pos: number; size: number; skew: nu
 // RPE 缓动表：phire/prpr 的 RPE_TWEEN_MAP 是 [TweenId; 30]，直接用 easingType 当下标
 // （索引 0/1 = Linear、2 = SineOut、3 = SineIn、4 = QuadOut…29 = ElasticInOut，对照 phira-docs-rpe/extend.md:49-81）。
 // 旧实现整体错位了一位（case 3 给的是 SineOut，但下标 3 应是 SineIn），这里按原表重写。
-function rpeEase(easing: number, t: number): number {
-  const e = Number.isFinite(easing) ? Math.max(0, Math.floor(easing)) : 1;
-  const x = Math.min(1, Math.max(0, t));
-  const s = 1.70158;
-  const inOut = (p: number): number => (p === 2 ? x * x : p === 3 ? x * x * x : p === 4 ? x * x * x * x : x ** 5);
-  const bounceOut = (v: number): number => {
-    const n = 7.5625, d = 2.75;
-    if (v < 1 / d) return n * v * v;
-    if (v < 2 / d) return n * (v -= 1.5 / d) * v + 0.75;
-    if (v < 2.5 / d) return n * (v -= 2.25 / d) * v + 0.9375;
-    return n * (v -= 2.625 / d) * v + 0.984375;
-  };
-  switch (e) {
-    case 0: case 1: return x;
-    case 2: return Math.sin(x * Math.PI / 2);
-    case 3: return 1 - Math.cos(x * Math.PI / 2);
-    case 4: return 1 - (1 - x) * (1 - x);
-    case 5: return x * x;
-    case 6: return -(Math.cos(Math.PI * x) - 1) / 2;
-    case 7: return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
-    case 8: return 1 - Math.pow(1 - x, 3);
-    case 9: return x * x * x;
-    case 10: return 1 - Math.pow(1 - x, 4);
-    case 11: return x * x * x * x;
-    case 12: return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-    case 13: return x < 0.5 ? 8 * x * x * x * x : 1 - Math.pow(-2 * x + 2, 4) / 2;
-    case 14: return 1 - Math.pow(1 - x, 5);
-    case 15: return Math.pow(x, 5);
-    case 16: return x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
-    case 17: return x <= 0 ? 0 : Math.pow(2, 10 * x - 10);
-    case 18: return Math.sqrt(1 - Math.pow(x - 1, 2));
-    case 19: return 1 - Math.sqrt(1 - Math.pow(x, 2));
-    case 20: return 1 + (s + 1) * Math.pow(x - 1, 3) + s * Math.pow(x - 1, 2);
-    case 21: return (s + 1) * x * x * x - s * x * x;
-    case 22: return x < 0.5 ? (1 - Math.sqrt(1 - Math.pow(2 * x, 2))) / 2 : (1 + Math.sqrt(1 - Math.pow(-2 * x + 2, 2))) / 2;
-    case 23: return x < 0.5
-      ? (Math.pow(2 * x, 2) * ((s + 1) * 2 * x - s)) / 2
-      : (Math.pow(2 * x - 2, 2) * ((s + 1) * (x * 2 - 2) + s) + 2) / 2;
-    case 24: return x <= 0 ? 0 : x >= 1 ? 1 : Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * (2 * Math.PI / 3)) + 1;
-    case 25: return x <= 0 ? 0 : x >= 1 ? 1 : -Math.pow(2, 10 * x - 10) * Math.sin((x * 10 - 0.75) * (2 * Math.PI / 3));
-    case 26: return bounceOut(x);
-    case 27: return 1 - bounceOut(1 - x);
-    case 28: return x < 0.5 ? (1 - bounceOut(1 - 2 * x)) / 2 : (1 + bounceOut(2 * x - 1)) / 2;
-    case 29: return x <= 0 ? 0 : x >= 1 ? 1
-      : x < 0.5
-        ? -(Math.pow(2, 20 * x - 10) * Math.sin((20 * x - 11.125) * (2 * Math.PI / 4.5))) / 2
-        : (Math.pow(2, -20 * x + 10) * Math.sin((20 * x - 11.125) * (2 * Math.PI / 4.5))) / 2 + 1;
-    default: void inOut; return x;
-  }
-}
 
 function lineControlValues(line: Renderer.JudgeLine, x: number): LineControlValues {
   const raw = line as unknown as Record<string, Record<string, unknown>[] | undefined>;

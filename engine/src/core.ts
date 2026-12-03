@@ -1,3 +1,5 @@
+import { easeProgress } from './utils/easing';
+
 interface SpeedEventExtends extends SpeedEvent {
   floorPosition: number;
   floorPosition2: number;
@@ -583,7 +585,9 @@ export class Renderer {
       // RPE extended：判定线颜色 / 宽度 / 文本大小（与 Phira 一致，按线的事件插值）
       // 与上面的 alpha/move/rotate 同一套语义：只在事件真正开始之后才应用它；
       // 事件之间保持前一条的 end 值（旧实现遇到「还没开始的下一条事件」直接用它 start 值，scale 会提前跳）。
-      const lineScaleAt = (events: { startSeconds: number | null; endSeconds: number | null; start: number; end: number }[], index: number) => {
+      // 进度必须过一遍事件自带的 easing：RPE 的生长动画基本都用缓动，
+      // 按匀速插值会让线长在动画中段明显偏短（enchanted love 开头圆点和线端出现缝隙就是这个）。
+      const lineScaleAt = (events: { startSeconds: number | null; endSeconds: number | null; start: number; end: number; easing?: unknown }[], index: number) => {
         const prev = index > 0 ? events[index - 1] : undefined;
         let value = prev != null ? prev.end : events[0] != null ? events[0].start : 1;
         let applied = index;
@@ -592,8 +596,8 @@ export class Renderer {
           const start = evt.startSeconds ?? 0;
           const end = evt.endSeconds ?? start;
           if (start > time) break;
-          const dt = end > start ? Math.min(1, Math.max(0, (time - start) / (end - start))) : 1;
-          value = evt.start + (evt.end - evt.start) * dt;
+          const raw = end > start ? Math.min(1, Math.max(0, (time - start) / (end - start))) : 1;
+          value = evt.start + (evt.end - evt.start) * easeProgress(evt.easing, raw);
           applied = i;
         }
         return { value, index: applied };
