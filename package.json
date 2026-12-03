@@ -14,14 +14,15 @@
   },
   "scripts": {
     "install:all": "npm --prefix chart-converter install && npm --prefix engine install && npm --prefix ui install",
-    "build": "npm --prefix chart-converter run build && npm --prefix engine run build && node scripts/bundle-ui.mjs && npm --prefix ui run build",
+    "build": "npm --prefix chart-converter run build && npm --prefix engine run build && npm --prefix ui run build && node scripts/build-pages.mjs",
     "build:converter": "npm --prefix chart-converter run build",
     "build:engine": "npm --prefix engine run build",
-    "build:ui": "node scripts/bundle-ui.mjs && npm --prefix ui run build",
+    "build:ui": "npm --prefix ui run build",
+    "build:pages": "node scripts/build-pages.mjs",
     "dev": "npm --prefix engine run dev",
     "dev:ui": "node scripts/bundle-ui.mjs && npm --prefix ui run dev",
     "serve": "node scripts/serve.mjs engine/dist 5188",
-    "serve:ui": "node scripts/serve.mjs ui/dist 5189",
+    "serve:ui": "node scripts/serve.mjs deploy 5189",
     "test": "node scripts/test.mjs"
   },
   "keywords": [

@@ -25,6 +25,13 @@ export interface StoredChart {
   file: Blob;
   fileName: string;
   diffs: ChartDiff[];
+  /** 所属章节（章节管理里新建的分组），空表示「未分组」 */
+  chapterId?: string;
+  /** 音频在压缩包内的文件名（选曲预览用；空串表示交给核心自己找） */
+  musicName?: string;
+  /** Phira 的预览区间（秒），null 表示未提供 */
+  previewStart?: number | null;
+  previewEnd?: number | null;
   importedAt: number;
 }
 
@@ -107,5 +114,14 @@ export const storage = {
   },
   putProfile(profile: StoredProfile): Promise<void> {
     return run<void>('profile', 'readwrite', s => s.put(profile));
+  },
+
+  /** profile store 里的通用键值（章节列表、设置等 UI 侧数据） */
+  getProfileValue<T>(key: string): Promise<T | undefined> {
+    return run<{ key: string; value: T } | undefined>('profile', 'readonly', s => s.get(key))
+      .then(record => record?.value);
+  },
+  putProfileValue<T>(key: string, value: T): Promise<void> {
+    return run<void>('profile', 'readwrite', s => s.put({ key, value }));
   }
 };

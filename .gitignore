@@ -15,3 +15,6 @@ ui/public/engine/
 
 # 音效原始 WAV（体积大，仓库里只保留 ui/public/audio 下的 ogg）
 美术资源/音效/*.wav
+
+# Pages 组装产物（根目录核心页 + play 目录 UI 版）
+deploy/

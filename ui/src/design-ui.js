@@ -44,6 +44,11 @@
         return cv.toDataURL('image/jpeg', 0.9);
       }
 
+      const EMPTY_SONG = {
+        id: '__empty', title: '还没有谱面', artist: '点击左上角「导入谱面」开始', charter: '-', illus: '-',
+        cover: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><rect width="512" height="512" fill="#12141a"/></svg>'),
+        diffs: { IN: { level: '-', score: 0, acc: 0, grade: '' } }
+      };
       const TIPS = [
         'Tip: 判定区间其实很宽容，不宽容的是你突然发僵的大脑。',
         'Tip: 你喜欢上面的曲绘吗？',
@@ -87,9 +92,12 @@
         chapVelX: 0,
         chapDragging: false,
         chapDragMoved: false,
-        songList: [...SONGS],
-        songPos: 2,
-        songTarget: 2,
+        songList: [],
+        allSongs: [],
+        focusCb: null,
+        lastFocusIdx: -1,
+        songPos: 0,
+        songTarget: 0,
         songVel: 0,
         songDragging: false,
         songDragMoved: false,
@@ -1168,8 +1176,8 @@
         state.sortMode = (state.sortMode + 1) % SORT_MODES.length;
         document.getElementById('sort-label').textContent = SORT_MODES[state.sortMode];
         if (state.sortMode === 0) state.songList = [...SONGS];
-        else if (state.sortMode === 1) state.songList = [...SONGS].sort((a, b) => a.title.localeCompare(b.title));
-        else state.songList = [...SONGS].sort((a, b) => (parseInt(getDiffObj(b).level) || 0) - (parseInt(getDiffObj(a).level) || 0));
+        else if (state.sortMode === 1) state.songList = [...state.allSongs].sort((a, b) => a.title.localeCompare(b.title));
+        else state.songList = [...state.allSongs].sort((a, b) => (parseInt(getDiffObj(b).level) || 0) - (parseInt(getDiffObj(a).level) || 0));
         buildSongRows();
         renderSongListFrame(true);
       };
@@ -1178,7 +1186,7 @@
         state.songTarget = Math.floor(Math.random() * state.songList.length);
       };
 
-      document.getElementById('btn-import').onclick = () => showToast('谱面导入接口已就绪，请通过核心引擎挂载');
+      document.getElementById('btn-import').onclick = () => { if (typeof window.__phiChapterMenu === 'function') window.__phiChapterMenu(); };
       document.getElementById('btn-song-info').onclick = () => {
         const s = state.songList[state.curSongIdx];
         openModal('谱面信息', `
@@ -1222,6 +1230,10 @@
             }
           }
           renderSongListFrame(false);
+          if (state.curSongIdx !== state.lastFocusIdx) {
+            state.lastFocusIdx = state.curSongIdx;
+            if (typeof state.focusCb === 'function') state.focusCb(state.songList[state.curSongIdx]);
+          }
         }
 
         requestAnimationFrame(mainLoop);
@@ -1257,14 +1269,31 @@
         },
         setSongs: arr => {
           if (Array.isArray(arr)) {
-            state.songList = arr;
-            state.songPos = Math.min(Math.max(0, arr.length - 1), 2);
+            const list = arr.length > 0 ? arr : [EMPTY_SONG];
+            state.allSongs = list.slice();
+            state.songList = list.slice();
+            state.sortMode = 0;
+            state.songPos = Math.min(list.length - 1, 2);
             state.songTarget = state.songPos;
             state.songVel = 0;
+            state.lastFocusIdx = -1;
             buildSongRows();
+            renderSongListFrame(true);
           }
         },
         onPlayStart: cb => { state.playCb = cb; },
+        onSongFocus: cb => { state.focusCb = typeof cb === 'function' ? cb : null; },
+        getSettings: () => ({ ...state.settings }),
+        setOffset: ms => {
+          const value = Math.max(-300, Math.min(300, Math.round(Number(ms) || 0)));
+          state.settings.offset = value;
+          const track = document.querySelector('.set-track[data-slider="offset"]');
+          if (track) track.dataset.val = String(value);
+          const thumb = document.getElementById('thumb-offset');
+          if (thumb) thumb.style.left = `${((value + 300) / 600) * 100}%`;
+          const label = document.getElementById('val-offset');
+          if (label) label.textContent = `${value > 0 ? '+' : ''}${value}ms`;
+        },
         finishChartLoading,
         showResult,
         skipIntro: () => {

@@ -47,6 +47,17 @@ interface PlayOptions {
 const NS = 'twphigros';
 let requestSeq = 0;
 
+/**
+ * 核心引擎地址：
+ *   - 开发时（`npm run dev:ui`）UI 跑在 5181，核心被 bundle 到 `ui/public/engine/`，用 `./engine/`；
+ *   - 线上 UI 在 `/play/`，核心在同域根路径，用 `../`。
+ */
+function inferEngineBase(): string {
+  const path = window.location.pathname;
+  if (/\/play(\/|$)/.test(path)) return '../';
+  return './engine/';
+}
+
 function toResult(payload: Record<string, unknown>): PlayResult {
   const num = (key: string): number => {
     const value = Number(payload[key]);
@@ -66,7 +77,7 @@ function toResult(payload: Record<string, unknown>): PlayResult {
 }
 
 export function mountPlayer(options: PlayOptions): PlayHandle {
-  const base = options.engineBase ?? './engine/';
+  const base = options.engineBase ?? inferEngineBase();
   const blobUrl = URL.createObjectURL(options.chart.file);
   const origin = window.location.origin;
 

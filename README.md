@@ -32,9 +32,20 @@ phiplay/
 │  └─ src/pec/          RPE / PGS(官谱) / PEC / RPE-Next → 统一 JSON
 ├─ ui-design/           设计稿原件（phigros_web_ui (5).html）
 ├─ scripts/serve.mjs    本地静态服务器（dev 用）
-├─ scripts/bundle-ui.mjs 把 engine/dist 拷进 ui/public/engine
+├─ scripts/bundle-ui.mjs 把 engine/dist 拷进 ui/public/engine（仅 dev 用）
+├─ scripts/build-pages.mjs 组装 deploy/：根目录是核心页，play/ 是 UI 版
 └─ docs/MIGRATION.md    从 TurboWarp 解耦的清单与步骤
 ```
+
+## 线上结构
+
+| 地址 | 内容 |
+| --- | --- |
+| `/`（如 `https://hypixice.github.io/phi-play/`） | 核心页：`engine/dist`，最简测试入口 |
+| `/play/`（如 `https://hypixice.github.io/phi-play/play/`） | UI 版：`ui/dist`，章节 / 选曲 / 本地存档 / rks |
+
+`npm run build` 依次构建 chart-converter → engine → ui，最后由 `scripts/build-pages.mjs`
+组装 `deploy/`（根目录放核心产物、`play/` 放 UI 产物），CI 直接上传 `deploy/`。
 
 **核心 / UI 的边界**：UI 不认识引擎的 DOM，引擎也不认识 UI 的 DOM；两者只通过
 `iframe` + `postMessage`（`namespace: 'twphigros'`，`request/response/event` 三种消息）通信。

@@ -46,18 +46,19 @@ jobs:
       - name: 契约测试
         run: npm test
 
-      - name: 把引擎产物拷进 UI
-        run: node scripts/bundle-ui.mjs
-
       - name: 构建 UI
         run: npm --prefix ui run build
 
+      - name: 组装 Pages 目录（/ 核心页 + /play UI 版）
+        run: node scripts/build-pages.mjs
+
       - name: 检查产物
         run: |
-          test -f ui/dist/index.html
-          test -f ui/dist/engine/index.html
-          test -f ui/dist/packs/phi-default.pack
-          du -sh ui/dist
+          test -f deploy/index.html
+          test -f deploy/script-1.5.9.2.js
+          test -f deploy/play/index.html
+          test -f deploy/play/packs/phi-default.pack
+          du -sh deploy
 
       - uses: actions/configure-pages@v5
         with:
@@ -65,7 +66,7 @@ jobs:
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: ui/dist
+          path: deploy
 
   deploy:
     needs: build

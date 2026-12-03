@@ -1,0 +1,270 @@
+/* 章节菜单、谱面管理、延迟校准面板的样式（设计稿里没有这些组件，单独补） */
+
+.phi-chapter-menu {
+  position: fixed;
+  z-index: 9500;
+  min-width: 168px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(18, 20, 26, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  backdrop-filter: blur(12px);
+}
+
+.phi-chapter-menu button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #e8eaf0;
+  font: 500 14px/1 "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  text-align: left;
+  padding: 11px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.phi-chapter-menu button:hover {
+  background: rgba(120, 190, 255, 0.16);
+  color: #cfe7ff;
+}
+
+.phi-manager,
+.phi-calibration {
+  position: fixed;
+  inset: 0;
+  z-index: 9400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 5, 9, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.phi-manager__panel,
+.phi-calibration__panel {
+  width: min(760px, 92vw);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  background: rgba(20, 22, 28, 0.98);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  color: #e8eaf0;
+  font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+}
+
+.phi-manager__head,
+.phi-calibration__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  font-size: 15px;
+  font-weight: 600;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.phi-manager__close,
+.phi-calibration__close {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.phi-manager__close:hover,
+.phi-calibration__close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.phi-manager__list {
+  overflow: auto;
+  padding: 10px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.phi-manager__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px 64px;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.phi-manager__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.phi-manager__meta b {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.phi-manager__meta span {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.phi-manager__select {
+  appearance: none;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e8eaf0;
+  font-size: 13px;
+}
+
+.phi-manager__del {
+  appearance: none;
+  height: 34px;
+  border: 1px solid rgba(255, 106, 106, 0.5);
+  border-radius: 8px;
+  background: rgba(255, 106, 106, 0.12);
+  color: #ff9b9b;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.phi-manager__empty {
+  padding: 32px 0;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 14px;
+}
+
+.phi-calibration__canvas {
+  width: 100%;
+  max-height: 46vh;
+  object-fit: contain;
+  background: #05060b;
+}
+
+.phi-calibration__hint {
+  padding: 12px 20px 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.55);
+  text-align: center;
+}
+
+.phi-calibration__stats {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  padding: 14px 20px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.phi-calibration__stats b {
+  color: #bfe6ff;
+  font-variant-numeric: tabular-nums;
+}
+
+.phi-calibration__actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 20px 20px;
+}
+
+.phi-btn {
+  appearance: none;
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  color: #e8eaf0;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.phi-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.phi-btn--primary {
+  border-color: transparent;
+  background: linear-gradient(180deg, #6bb8ff, #3f8fdc);
+  color: #04121f;
+  font-weight: 600;
+}
+
+.phi-chapter-settings {
+  position: absolute;
+  inset: 0;
+  z-index: 9300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 5, 9, 0.7);
+  backdrop-filter: blur(4px);
+}
+
+.phi-chapter-settings__panel {
+  width: min(420px, 90vw);
+  border-radius: 16px;
+  background: rgba(20, 22, 28, 0.98);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 20px;
+  color: #e8eaf0;
+  font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.phi-chapter-settings__title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.phi-chapter-settings__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.phi-chapter-settings__field input {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e8eaf0;
+  font-size: 13px;
+}
+
+.phi-chapter-settings__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
