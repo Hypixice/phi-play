@@ -74,7 +74,7 @@ body {
   align-items: center;
   gap: 14px;
   width: 100%;
-  max-width: 760px;
+  max-width: 1240px;
   padding: 4px 4px 0;
 }
 
@@ -144,7 +144,7 @@ body {
   text-align: left;
   margin-inline: auto;
   width: 100%;
-  max-width: 760px;
+  max-width: 1240px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -243,7 +243,7 @@ body {
 }
 
 /* ── 按钮：原生 input 与 MDUI 组件统一成 MD3 外观 ───────── */
-.card input[type='button'],
+.index input[type='button'],
 .practice-controls button {
   appearance: none;
   height: 40px;
@@ -262,43 +262,43 @@ body {
     box-shadow var(--mdui-motion-duration-short2) var(--mdui-motion-easing-standard);
 }
 
-.card input[type='button']:hover,
+.index input[type='button']:hover,
 .practice-controls button:hover {
   background: rgb(var(--mdui-color-primary) / 0.08);
 }
 
-.card input.mdui-fill,
+.index input.mdui-fill,
 .practice-controls button#practice-start-button {
   background: rgb(var(--mdui-color-primary));
   color: rgb(var(--mdui-color-on-primary));
   padding: 0 24px;
 }
 
-.card input.mdui-fill:hover {
+.index input.mdui-fill:hover {
   background: rgb(var(--mdui-color-primary) / 0.9);
   box-shadow: var(--mdui-elevation-level1);
 }
 
-.card input.mdui-tonal {
+.index input.mdui-tonal {
   background: rgb(var(--mdui-color-secondary-container));
   color: rgb(var(--mdui-color-on-secondary-container));
   padding: 0 24px;
 }
 
-.card input.mdui-tonal:hover {
+.index input.mdui-tonal:hover {
   background: rgb(var(--mdui-color-secondary-container) / 0.88);
 }
 
-.card input.mdui-large {
+.index input.mdui-large {
   height: 48px;
   padding: 0 32px;
   font-size: 0.9375rem;
 }
 
-.card input[type='button'].disabled,
-.card input[type='button']:disabled,
-.card .disabled input[type='button'],
-.card .disabled label {
+.index input[type='button'].disabled,
+.index input[type='button']:disabled,
+.index .disabled input[type='button'],
+.index .disabled label {
   opacity: 0.38;
   pointer-events: none;
   box-shadow: none;
@@ -524,7 +524,7 @@ body {
 #stage {
   margin-inline: auto;
   width: 100%;
-  max-width: 760px;
+  max-width: 1240px;
   border-radius: var(--pp-radius);
   overflow: hidden;
   background: #000;
@@ -549,7 +549,7 @@ body {
 .footer {
   margin-inline: auto;
   width: 100%;
-  max-width: 760px;
+  max-width: 1240px;
   text-align: center;
   font-size: 0.75rem;
   line-height: 1.4;
@@ -734,4 +734,244 @@ body.embedded #stage {
 .cover-view .view-content::-webkit-scrollbar-thumb {
   background: rgb(var(--mdui-color-outline-variant));
   border-radius: 8px;
+}
+
+/* ── 左右栏布局 ─────────────────────────────────────────── */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 384px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  width: 100%;
+  max-width: 1240px;
+  margin-inline: auto;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  text-align: left;
+}
+
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  text-align: left;
+  position: sticky;
+  top: 16px;
+}
+
+.board .card {
+  max-width: none;
+}
+
+.board__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border-radius: var(--pp-radius);
+  background: rgb(var(--mdui-color-surface-container-low) / 0.72);
+  border: 1px solid rgb(var(--mdui-color-outline-variant) / 0.45);
+}
+
+.board__bar .play-row {
+  justify-content: flex-start;
+  padding: 0;
+}
+
+.view-btns {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* ── 曲绘预览 ───────────────────────────────────────────── */
+.cover-card {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--pp-radius);
+  overflow: hidden;
+  background: rgb(var(--mdui-color-surface-container-lowest));
+  border: 1px solid rgb(var(--mdui-color-outline-variant) / 0.55);
+  box-shadow: var(--mdui-elevation-level1);
+}
+
+.cover-card canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cover-card__empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+  color: rgb(var(--mdui-color-outline));
+  pointer-events: none;
+}
+
+.cover-card.is-filled .cover-card__empty {
+  display: none;
+}
+
+/* ── 总音量 ─────────────────────────────────────────────── */
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: rgb(var(--mdui-color-on-surface-variant));
+  white-space: nowrap;
+}
+
+.volume output {
+  min-width: 3.2em;
+  text-align: right;
+  color: rgb(var(--mdui-color-on-surface));
+  font-variant-numeric: tabular-nums;
+}
+
+#input-master-volume {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 128px;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+
+#input-master-volume::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(var(--mdui-color-surface-container-highest));
+}
+
+#input-master-volume::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: rgb(var(--mdui-color-primary));
+  border: none;
+}
+
+#input-master-volume::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(var(--mdui-color-surface-container-highest));
+}
+
+#input-master-volume::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 50%;
+  background: rgb(var(--mdui-color-primary));
+}
+
+/* ── 网页全屏：隐藏页头/左栏/页脚，舞台铺满 ───────────── */
+html.page-fullscreen body {
+  overflow: hidden;
+}
+
+html.page-fullscreen .appbar,
+html.page-fullscreen .panel,
+html.page-fullscreen .footer {
+  display: none;
+}
+
+html.page-fullscreen .index {
+  padding: 0;
+  gap: 0;
+}
+
+html.page-fullscreen .layout {
+  display: block;
+  max-width: none;
+}
+
+html.page-fullscreen .board {
+  position: static;
+}
+
+html.page-fullscreen .board__bar {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 80;
+  opacity: 0.35;
+  transition: opacity 0.2s ease;
+}
+
+html.page-fullscreen .board__bar:hover {
+  opacity: 1;
+}
+
+html.page-fullscreen .board .status {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  z-index: 40;
+  padding: 0;
+  min-height: 0;
+  color: rgb(var(--mdui-color-inverse-on-surface));
+  text-shadow: 0 1px 3px #000;
+}
+
+/* 沉浸模式：舞台按 16:9 顶满视口（引擎会按 #stage 的真实尺寸重算画布，所以不会拉伸变形） */
+html.page-fullscreen .board {
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  gap: 0;
+}
+
+html.page-fullscreen #stage,
+#stage:fullscreen {
+  width: min(100vw, calc(100vh * 16 / 9)) !important;
+  height: min(100vh, calc(100vw * 9 / 16)) !important;
+  max-width: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: #000;
+}
+
+html.page-fullscreen #stage canvas,
+#stage:fullscreen canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+html.page-fullscreen .board__bar {
+  position: fixed;
+  z-index: 80;
+}
+
+html.page-fullscreen .board .status,
+#stage:fullscreen ~ .status {
+  z-index: 80;
+}
+
+@media (max-width: 940px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .board {
+    position: static;
+  }
+
+  .view-btns {
+    margin-left: 0;
+  }
 }

@@ -13,7 +13,11 @@ export class Stage {
     const devicePixelRatio = self.devicePixelRatio || 1;
     const bodyWidth = document.body.getBoundingClientRect().width;
     const availableWidth = bodyWidth > 0 ? bodyWidth : window.innerWidth;
-    const rawWidth = this.isFull ? availableWidth : Math.min(854, availableWidth * 0.8);
+    // 舞台宽度跟着【容器】走（左右栏布局里是右栏），否则写死 854 会溢出栏宽
+    const parentWidth = this.stage.parentElement?.getBoundingClientRect().width ?? 0;
+    const rawWidth = this.isFull
+      ? availableWidth
+      : Math.min(parentWidth > 0 ? parentWidth : availableWidth, 854);
     const width = Math.round(rawWidth * devicePixelRatio);
     const height = Math.ceil(width / this.aspectRatio); // 保证实际宽高比不大于理论值，防止出现黑边
     const stageWidth = width / devicePixelRatio;

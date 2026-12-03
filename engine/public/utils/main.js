@@ -215,7 +215,7 @@ Utils.lazyload(() => {
   const upstream = 'lchz\x683\x3473';
   const appVersion = (document.querySelector('meta[name="app-version"]') || {}).content || '';
   const versionTag = appVersion === '' ? '' : `v${appVersion}`;
-  const attribution = `引擎基于 <a style="text-decoration:underline" target="_blank" rel="noopener" href="https://github.com/sim-phi/sim-phi">sim-phi</a>，原始实现 © 2020-2024 <a style="text-decoration:underline" target="_blank" rel="noopener" href="https://github.com/${upstream}">${upstream}</a>（GPL-3.0）`;
+  const attribution = `引擎基于 <a style="text-decoration:underline" target="_blank" rel="noopener" href="https://github.com/sim-phi/sim-phi">sim-phi</a> 大量改进实现，原始实现 © 2020-2024 <a style="text-decoration:underline" target="_blank" rel="noopener" href="https://github.com/${upstream}">${upstream}</a>（GPL-3.0）`;
   document.title = 'PhiPlay — 在浏览器里打 Phigros 谱面';
   for (const i of document.querySelectorAll('.main')) i.style.display = 'block';
   for (const i of document.querySelectorAll('.title')) i.innerHTML = `PhiPlay${appVersion === '' ? '' : `&nbsp;<small>${versionTag}</small>`}`;

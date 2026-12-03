@@ -285,7 +285,11 @@ const chartInfoDataList: ChartInfoData[] = []; // info.csv
 let chartLineLength = 6;
 selectNoteScale.addEventListener('change', evt => app.setNoteScale(Number((evt.target as HTMLSelectElement).value)));
 selectAspectRatio.addEventListener('change', evt => stage.resize(Number((evt.target as HTMLSelectElement).value)));
-selectBackgroundDim.addEventListener('change', evt => app.brightness = Number((evt.target as HTMLSelectElement).value));
+selectBackgroundDim.addEventListener('change', (evt) => {
+  const value = Number((evt.target as HTMLSelectElement).value);
+  app.brightness = value;
+  background.dim = Math.min(1, value * 0.8); // 独立 H5：这个下拉直接控制背景压暗的黑色覆盖率
+});
 checkHighLight.addEventListener('change', evt => app.multiHint = (evt.target as HTMLInputElement).checked);
 const status = new StatusManager('sim-phi-status').init(data => data.resetCfg);
 status.reg('feedback', checkFeedback);
@@ -794,7 +798,10 @@ function tintedEffectFrame(sprite: ScaledNote, color: string): HTMLCanvasElement
  * 特效帧会归一化到 8080 单位（和音符贴图同一坐标域），所以屏幕尺寸 = 8080 * noteScaleRatio * 本倍数。
  * 旧实现用 `noteScaleRatio * 6.6` 乘上「帧的实际像素」，导致效果大小完全取决于资源包里 hit_fx 图集的原始尺寸：
  * 占位图 256px 帧只有 ~23px，官方 3000px 单图却糊满屏幕。 */
-const HIT_FX_SIZE = 2.2;
+const HIT_FX_SIZE = 1.4;
+/** 打击粒子单独缩放：不跟主效果走，避免「主特效缩小、粒子跟着消失」。 */
+const HIT_PARTICLE_SIZE = 7;
+const HIT_PARTICLE_RADIUS = 1.6;
 const hitImageList = new HitEvents({ // 存放点击特效
   updateCallback: (i: HitImage) => nowTimeMS >= i.time + i.duration,
   iterateCallback(i: HitImage) {
@@ -815,9 +822,11 @@ const hitImageList = new HitEvents({ // 存放点击特效
     }
     ctxfg.fillStyle = i.color;
     ctxfg.globalAlpha = 1 - tick; // 不透明度
-    const r3 = renderParameters['particle.size'] * (((0.2078 * tick - 1.6524) * tick + 1.6399) * tick + 0.4988);
+    // 粒子在音符坐标域里画（不乘 HIT_FX_SIZE），再单独放大，粒子和主特效就能各自调大小
+    ctxfg.setTransform(app.noteScaleRatio, 0, 0, app.noteScaleRatio, i.offsetX, i.offsetY);
+    const r3 = renderParameters['particle.size'] * HIT_PARTICLE_SIZE * (((0.2078 * tick - 1.6524) * tick + 1.6399) * tick + 0.4988);
     for (const j of i.direction) {
-      const ds = j[0] * renderParameters['particle.radius'] * (9 * tick / (8 * tick + 1));
+      const ds = j[0] * renderParameters['particle.radius'] * HIT_PARTICLE_RADIUS * (9 * tick / (8 * tick + 1));
       ctxfg.fillRect(ds * Math.cos(j[1]) - r3 / 2, ds * Math.sin(j[1]) - r3 / 2, r3, r3);
     }
   }
@@ -1667,6 +1676,33 @@ const background = {
     return image ? (this.isBlur ? image.blur : image.base) : res.NoImageBlack;
   }
 };
+/** 左栏曲绘预览：用未模糊的原图按 cover 方式铺满预览框。 */
+const coverPreview = {
+  pending: false,
+  invalidate() {
+    if (this.pending) return;
+    this.pending = true;
+    requestAnimationFrame(() => {
+      this.pending = false;
+      this.paint();
+    });
+  },
+  paint() {
+    const element = document.getElementById('cover-preview') as HTMLCanvasElement | null;
+    if (element == null) return;
+    const g = element.getContext('2d');
+    if (g == null) return;
+    const image = (background.hostImage || background.image)?.base ?? null;
+    element.parentElement?.classList.toggle('is-filled', image != null);
+    const { width, height } = element;
+    g.clearRect(0, 0, width, height);
+    if (image == null) return;
+    const scale = Math.max(width / image.width, height / image.height);
+    const dw = image.width * scale;
+    const dh = image.height * scale;
+    g.drawImage(image, (width - dw) / 2, (height - dh) / 2, dw, dh);
+  }
+};
 checkImageBlur.addEventListener('change', () => {
   background.isBlur = checkImageBlur.checked;
 });
@@ -1696,10 +1732,10 @@ function drawCompositeFrame(withAfterAll = true): void {
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
   if (!document.documentElement.classList.contains('rpc-transparent')) {
-    const bgImageBlur = background.getImageBlur();
-    if (bgImageBlur != null) ctx.drawImage(bgImageBlur, ...adjustSize(bgImageBlur, canvas, 1.1));
+    // 背景已经在 loopCanvas 里画进 canvasfg（带 background.dim 压暗、可选模糊）。
+    // 之前这里再画一层放大 1.1 的模糊背景，导致曲绘出现「双层叠加、亮得像没压暗」——
+    // 这里只负责把画布外的黑边填掉，不再重复画曲绘。
     ctx.fillStyle = '#000';
-    ctx.globalAlpha = 0.4;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
   ctx.globalAlpha = 1;
@@ -4201,14 +4237,21 @@ function bytefm(byte = 0) {
   if ((result /= 1024) < 1024) return `${result.toFixed(2)}YB`;
   result /= 1024; return `${result}BB`;
 }
+/** 总音量（0~1）：同时压低音乐与打击音效，独立于「音效音量」的相对平衡。 */
+let masterVolume = 1;
+const applyVolumes = () => {
+  const music = Math.min(1, app.musicVolume * masterVolume);
+  const sound = Math.min(1, app.soundVolume * masterVolume);
+  audio.test(() => {
+    musicController.gainNode.gain.value = music;
+    soundController.gainNode.gain.value = sound;
+  });
+};
 selectVolume.addEventListener('change', evt => {
   const volume = Number((evt.target as HTMLInputElement).value);
   app.musicVolume = Math.min(1, 1 / volume);
   app.soundVolume = Math.min(1, volume);
-  audio.test(() => {
-    musicController.gainNode.gain.value = app.musicVolume;
-    soundController.gainNode.gain.value = app.soundVolume;
-  });
+  applyVolumes();
 });
 status.reg('selectVolume', selectVolume);
 checkAutoPlay.addEventListener('change', evt => {
@@ -4219,10 +4262,14 @@ lowRes.checkbox.addEventListener('change', evt => {
   app.setLowResFactor((evt.target as HTMLInputElement).checked ? 0.5 : 1);
 });
 lowRes.checkbox.dispatchEvent(new Event('change'));
+// 曲绘是否可见：上游只在 RPC setBackgroundVisible 里打开背景，独立 H5 没有宿主，
+// 于是 background.isVisible 永远是 false、getImageBlur() 一直返回纯黑——曲绘根本不显示。
 selectbg.onchange = () => {
   const bg = bgs.get(selectbg.value);
   background.image = bg || null;
+  background.isVisible = bg != null;
   if (bg) bg.setBlur();
+  coverPreview.invalidate();
 };
 selectchart.addEventListener('change', adjustInfo);
 (function() {
@@ -5512,6 +5559,61 @@ function installPackUploader(): void {
 }
 installPackUploader();
 
+// ---- 总音量 / 全屏 / 网页全屏（独立 H5 用；Tw 宿主走 RPC）----
+function installMasterVolume(): void {
+  const input = document.getElementById('input-master-volume') as HTMLInputElement | null;
+  const output = document.getElementById('master-volume-value');
+  if (input == null) return;
+  const sync = (): void => {
+    masterVolume = Math.max(0, Math.min(1, Number(input.value) / 100));
+    if (output != null) output.textContent = `${Math.round(masterVolume * 100)}%`;
+    applyVolumes();
+  };
+  input.addEventListener('input', sync);
+  sync();
+}
+
+function installDisplayControls(): void {
+  const fullscreenBtn = document.getElementById('btn-fullscreen') as HTMLInputElement | null;
+  const pageBtn = document.getElementById('btn-page-fullscreen') as HTMLInputElement | null;
+  // 舞台尺寸由 CSS 按视口给出（16:9 顶满），这里补一次 resize 让引擎按新尺寸重建画布
+  const relayout = (): void => {
+    requestAnimationFrame(() => {
+      window.dispatchEvent(new Event('resize'));
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 120);
+    });
+  };
+  const setImmersive = (active: boolean): void => {
+    document.documentElement.classList.toggle('page-fullscreen', active);
+    relayout();
+  };
+  if (fullscreenBtn != null) {
+    fullscreenBtn.addEventListener('click', () => {
+      void (async() => {
+        try {
+          if (document.fullscreenElement != null) await document.exitFullscreen();
+          else await document.documentElement.requestFullscreen();
+        } catch { /* 浏览器拒绝全屏时保持原状 */ }
+        relayout();
+      })();
+    });
+    document.addEventListener('fullscreenchange', () => {
+      fullscreenBtn.value = document.fullscreenElement != null ? '退出全屏' : '全屏';
+      relayout();
+    });
+  }
+  if (pageBtn != null) {
+    pageBtn.addEventListener('click', () => {
+      const active = !document.documentElement.classList.contains('page-fullscreen');
+      setImmersive(active);
+      pageBtn.value = active ? '退出网页全屏' : '网页全屏';
+    });
+  }
+}
+installMasterVolume();
+installDisplayControls();
+coverPreview.invalidate();
+
 // 开始播放时把舞台滚进视野（控制面板在手机上会占满一屏，不滚过去看不到谱面）
 $id('btn-play').addEventListener('click', () => {
   setTimeout(() => {
@@ -5623,6 +5725,8 @@ try {
     selectbgm.replaceChildren();
     selectbg.replaceChildren();
     background.image = null;
+  background.isVisible = false;
+  coverPreview.invalidate();
     // 重玩同一张谱时清掉所有按资源缓存的内容，避免上一局的 UI/贴图/GIF 状态串进来
     gifProgress.clear();
     gifFrames.clear();
