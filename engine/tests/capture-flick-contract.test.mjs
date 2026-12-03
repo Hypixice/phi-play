@@ -12,8 +12,13 @@ test('flick input persists until a judgement frame consumes it', () => {
   assert.match(source, /pendingFlick = false/);
 });
 
-test('pending flick gets priority over tap/hold events for the same contact', () => {
-  assert.match(source, /if \(evt\.pendingFlick && !evt\.flicked\) \{\s*list\[list\.length\] = new JudgeEvent\(evt\.offsetX, evt\.offsetY, 3, evt\);\s*continue;/);
+test('a contact emits tap, hold and flick events side by side (Phira 语义)', () => {
+  // 同一触点在一个判定帧里可以同时产出 Tap(1) / 按住(2) / Flick(3) 事件，
+  // pendingFlick 只是追加一个 flick 事件，不再用 continue 抢占同帧的其他事件。
+  assert.match(source, /for \(const evt of hitManager\.list\) \{/);
+  assert.match(source, /if \(!evt\.isTapped\) list\[list\.length\] = new JudgeEvent\(evt\.offsetX, evt\.offsetY, 1\);/);
+  assert.match(source, /if \(evt\.isActive\) list\[list\.length\] = new JudgeEvent\(evt\.offsetX, evt\.offsetY, 2, evt\);/);
+  assert.match(source, /if \(evt\.pendingFlick && !evt\.flicked\) list\[list\.length\] = new JudgeEvent\(evt\.offsetX, evt\.offsetY, 3, evt\);/);
 });
 
 test('first movement cannot produce a non-finite flick speed', () => {

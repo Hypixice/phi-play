@@ -19,8 +19,9 @@ test('manual drag judgments use the active contact path', () => {
 });
 
 test('miss judgement does not depend on rendered frame count', () => {
-  assert.match(source, /app\.playMode !== 1 && deltaTime < -0\.22 && !note\.holdStatus && note\.status !== 4/);
-  assert.doesNotMatch(source, /deltaTime < -0\.22 && note\.frameCount > 4/);
+  assert.match(source, /const lateMiss = 0\.22;/);
+  assert.match(source, /app\.playMode !== 1 && deltaTime < -lateMiss && !note\.holdStatus && note\.status !== 4/);
+  assert.doesNotMatch(source, /frameCount > 4/);
 });
 
 test('autoplay and pre-judged drag notes bypass the generic miss branch', () => {
@@ -28,16 +29,24 @@ test('autoplay and pre-judged drag notes bypass the generic miss branch', () => 
   assert.match(source, /note\.status !== 4/);
 });
 
-test('drag judgement width uses logical stage size instead of low-resolution canvas pixels', () => {
-  assert.match(source, /const judgeWidth = app\.logicalWidth \* 0\.118125;/);
-  assert.doesNotMatch(source, /const judgeWidth = canvasfg\.width \* 0\.118125;/);
+test('hold body length shares the head speed scale instead of multiplying note.speed twice', () => {
+  // tail 的 floor→画布换算必须和 core.ts getGoodY 的 Hold 分支同源（不乘 note.speed），
+  // 否则官谱（PGS）里 speed=2.2 的连续 Hold 会互相叠进去糊成一根。
+  assert.match(source, /const baseLength = app\.scaleY \/ nsr \* app\.speed;/);
+  assert.match(source, /return app\.scaleY \* \(floor - linePosY\);/);
+  assert.doesNotMatch(source, /const dyOfFloor = \(floor: number \| null \| undefined\): number \| null => \{[\s\S]{0,200}?\* note\.speed/);
+});
+
+test('hold judgement keeps the tail window independent of the body length', () => {
+  assert.match(source, /if \(deltaTime \+ note\.holdSeconds < 0\.2\) \{/);
+  assert.match(source, /if \(deltaTime \+ note\.holdSeconds < 0\) note\.scored = true;/);
 });
 
 test('render quality exposes four levels and restart reuses an existing host', () => {
   assert.match(coreSource, /Math\.min\(4, Math\.max\(1, Math\.round\(num\)\)\)/);
   assert.match(coreSource, /\[0\.25, 0\.5, 1, 2\.5\]\[quality - 1\]/);
   assert.match(source, /clampFinite\(payload\.scale, 1, 4, 3\)/);
-  assert.match(source, /deltaTime < -0\.22 && !note\.holdStatus/);
+  assert.match(source, /const lateMiss = 0\.22;/);
 });
 
 test('misses change the judge line out of the all-perfect gold state', () => {
@@ -61,13 +70,14 @@ test('main hit effect is slightly larger than the note scale', () => {
 });
 
 test('hold atlas head and end use compact alignment and quality four is higher resolution', () => {
-  assert.match(source, /name === 'HoldHead' \|\| name === 'HoldHeadHL' \|\| name === 'HoldEnd' \|\| name === 'HoldEndHL'/);
+  assert.match(source, /const headName = HL \? \(noteRender\.note\.HoldHeadHL != null \? 'HoldHeadHL' : 'HoldHead'\) : 'HoldHead';/);
+  assert.match(source, /staged\.HoldHeadHL = holdPartsHL\.head;/);
   assert.match(coreSource, /\[0\.25, 0\.5, 1, 2\.5\]\[quality - 1\]/);
 });
 
 test('ended state waits for the UI fade to finish', () => {
-  assert.match(source, /const END_FADE_DURATION = 0\.67;/);
-  assert.match(source, /if \(isOutStart && !timeOut\.second\) \{\s*timeOut\.play\(\);/);
-  assert.match(source, /if \(isOutStart && timeOut\.second >= END_FADE_DURATION && !rpcEnded\)/);
-  assert.match(source, /end: async\(\) => \{\s*if \(emitter\.eq\('stop'\)\) return;\s*isOutStart = true;/);
+  assert.match(source, /const END_FADE_DURATION = 1\.0;/);
+  assert.match(source, /if \(isOutStart && !hudOutRunning\) \{/);
+  assert.match(source, /if \(isOutStart && hudOutTimer\.second >= END_FADE_DURATION && !rpcEnded\)/);
+  assert.match(source, /end: async\(\) => \{[\s\S]{0,100}?isOutStart = true;/);
 });

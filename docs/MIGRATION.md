@@ -18,11 +18,16 @@
 
 ## 二、已完成（2026-12-03 迁移）
 
-- 目录迁到 `G:\h5-project\phiplay\`：`engine/`（原 sim-phi-main）+ `chart-converter/`（原 re/extends-main）
-- `engine/node_modules/@sim-phi/extends` 重建为指向 `G:\h5-project\phiplay\chart-converter` 的 junction
+- 仓库：`https://github.com/Hypixice/phi-play`（fork 自 `lchzh3473/sim-phi`），本地工作副本 `G:\h5-project\phiplay\`
+- 目录迁到 `engine/`（原 sim-phi-main）+ `chart-converter/`（原 re/extends-main），根 `package.json` 统一 `npm run install:all / build / serve / test`
+- `engine/node_modules/@sim-phi/extends` 重建为指向 `chart-converter` 的 junction
 - `engine/package.json` 依赖改为 `"@sim-phi/extends": "file:../chart-converter"`
 - 两个包均重新构建通过：转换器 `dist/index.js 35.29 kB`，引擎 `Build stamp: 2026-12-03 18:21 #6aed15f0 (48 source files)`、`script-1.5.9.2.js 616844 B`
 - 静态服务冒烟：`http://127.0.0.1:5188/index.html` 打开正常，`__twphigrosBuild` 有值，`#uploader-upload` / `#btn-play` 存在，console 0 error
+- 测试：`npm test` 35/35 通过。迁移后补齐了漂移的契约测试——`compatibility-scope` 的转换器路径改为 `chart-converter/`，
+  判定宽度/触摸坐标的断言改为「同处后备画布像素域」（这是 11 月修 dpr 缩放后的真实契约），
+  `judgement-contract` 的 `deltaTime < -0.22` 改为命名常量 `lateMiss`、`END_FADE_DURATION 0.67→1.0`、`hudOutTimer`，
+  并新增两条 Hold 回归断言（条身与头同源不重复乘 `note.speed`、尾判窗口与条身长度无关）。
 
 ## 三、待做（P0）
 
