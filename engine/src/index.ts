@@ -797,11 +797,14 @@ function tintedEffectFrame(sprite: ScaledNote, color: string): HTMLCanvasElement
 /** 打击特效相对按键贴图的尺寸倍数。
  * 特效帧会归一化到 8080 单位（和音符贴图同一坐标域），所以屏幕尺寸 = 8080 * noteScaleRatio * 本倍数。
  * 旧实现用 `noteScaleRatio * 6.6` 乘上「帧的实际像素」，导致效果大小完全取决于资源包里 hit_fx 图集的原始尺寸：
- * 占位图 256px 帧只有 ~23px，官方 3000px 单图却糊满屏幕。 */
-const HIT_FX_SIZE = 1.4;
-/** 打击粒子单独缩放：不跟主效果走，避免「主特效缩小、粒子跟着消失」。 */
-const HIT_PARTICLE_SIZE = 7;
-const HIT_PARTICLE_RADIUS = 1.6;
+ * 占位图 256px 帧只有 ~23px，官方 3000px 单图却糊满屏幕。
+ * 现在按 phire（core/resource.rs）的口径定尺寸：主特效 ≈ 0.4 屏高，正好一个音符宽度出头。 */
+const HIT_FX_SIZE = 1.05;
+/** 打击粒子完全照 phire 的参数（core/resource.rs · ParticleEmitter）：
+ *  尺寸 = 屏高/44、初速 2.0 屏高/秒（±30% 随机）、减速 a(t) = -(1.6·(1-t⁴))²、寿命 = 特效时长、每音符 4 颗。
+ *  扩散位移 s(t) = 2t - 1.28t² + 0.1707t⁶ - 0.02844t¹⁰（对上式积分一次），t=1 时约 0.86 屏高。 */
+const HIT_PARTICLE_SIZE = 1;
+const HIT_PARTICLE_SPREAD = 1;
 const hitImageList = new HitEvents({ // 存放点击特效
   updateCallback: (i: HitImage) => nowTimeMS >= i.time + i.duration,
   iterateCallback(i: HitImage) {
@@ -822,12 +825,21 @@ const hitImageList = new HitEvents({ // 存放点击特效
     }
     ctxfg.fillStyle = i.color;
     ctxfg.globalAlpha = 1 - tick; // 不透明度
-    // 粒子在音符坐标域里画（不乘 HIT_FX_SIZE），再单独放大，粒子和主特效就能各自调大小
+    // 粒子在音符坐标域里画（不乘 HIT_FX_SIZE），尺寸与位移都从屏幕高度折算，跟 phire 一致
     ctxfg.setTransform(app.noteScaleRatio, 0, 0, app.noteScaleRatio, i.offsetX, i.offsetY);
-    const r3 = renderParameters['particle.size'] * HIT_PARTICLE_SIZE * (((0.2078 * tick - 1.6524) * tick + 1.6399) * tick + 0.4988);
+    const screenH = canvasfg.height;
+    const pxToUnits = app.noteScaleRatio > 0 ? 1 / app.noteScaleRatio : 0;
+    const sizeCurve = tick < 0.5
+      ? 1 - 0.2 * tick
+      : tick < 0.8 ? 0.9 - 0.1 * (tick - 0.5) / 0.3 : 0.8 - 0.1 * (tick - 0.8) / 0.2;
+    const particleSize = screenH / 44 * HIT_PARTICLE_SIZE * renderParameters['particle.size'] / 190 * sizeCurve * pxToUnits;
+    const decay = 2 * tick - 1.28 * tick * tick + 0.1707 * tick ** 6 - 0.02844 * tick ** 10;
+    const travel = screenH * HIT_PARTICLE_SPREAD * decay * renderParameters['particle.radius'] / 5 * pxToUnits;
     for (const j of i.direction) {
-      const ds = j[0] * renderParameters['particle.radius'] * HIT_PARTICLE_RADIUS * (9 * tick / (8 * tick + 1));
-      ctxfg.fillRect(ds * Math.cos(j[1]) - r3 / 2, ds * Math.sin(j[1]) - r3 / 2, r3, r3);
+      // direction[0] 原本是 185~265 的随机数，这里折成 ±30% 的初速随机（phire initial_velocity_randomness = 0.3）
+      const speed = 1 + (j[0] - 225) / 40 * 0.3;
+      const dist = travel * speed;
+      ctxfg.fillRect(dist * Math.cos(j[1]) - particleSize / 2, dist * Math.sin(j[1]) - particleSize / 2, particleSize, particleSize);
     }
   }
 });

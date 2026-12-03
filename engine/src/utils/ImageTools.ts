@@ -26,10 +26,14 @@ export async function imgPainter(img: ImageBitmap, color: string, limit = 512): 
   return createImageBitmap(ctx.canvas);
 }
 export async function imgBlur(img: ImageBitmap): Promise<ImageBitmap> {
-  const ctx = createCtx(img.width, img.height);
-  const { width: w, height: h } = ctx.canvas;
-  ctx.drawImage(img, 0, 0);
-  canvasRGBA(ctx.canvas, 0, 0, w, h, Math.ceil(Math.min(w, h) * 0.0125));
+  // 背景模糊只算【一次】（ImageStore 会缓存结果，之后每帧直接 drawImage 拉伸，不再重复模糊）：
+  // 先降采样到长边 ≤ 720 再重模糊，既够糊（半径按降采样后的尺寸算，等效原图更粗）又省内存和每帧绘制开销。
+  const scale = Math.min(1, 720 / Math.max(img.width, img.height, 1));
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+  const ctx = createCtx(w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  canvasRGBA(ctx.canvas, 0, 0, w, h, Math.max(8, Math.round(Math.min(w, h) * 0.05)));
   return createImageBitmap(ctx.canvas);
 }
 export async function imgShader(img: ImageBitmap, color: string, limit = 512): Promise<ImageBitmap> {
