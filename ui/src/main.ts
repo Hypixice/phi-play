@@ -4,6 +4,7 @@
  * 不负责：谱面解析、判定、渲染 —— 那些在 engine/（核心）里。
  */
 import './design-ui.js';
+import './app.css';
 import './extras.css';
 import { chapterBgm, sfx, songPreview } from './audio';
 import { openCalibration } from './calibration';
@@ -58,6 +59,8 @@ declare global {
     PhigrosUI: PhigrosUiBridge;
     __phiGradeIcon?: (grade: string) => string;
     __phiChapterMenu?: () => void;
+    /** 置真后设计稿不再画自己的占位舞台（由核心 iframe 接管） */
+    __phiUseEngine?: boolean;
   }
 }
 
@@ -299,6 +302,7 @@ async function finishPlay(song: UiSong, diffKey: string, result: PlayResult): Pr
 }
 
 function boot(): void {
+  window.__phiUseEngine = true;
   window.__phiGradeIcon = (grade: string): string => {
     const map: Record<string, string> = { 'φ': 'AP', phi: 'AP', V: 'V', S: 'S', A: 'A', B: 'B', C: 'C', F: 'F' };
     const name = map[grade] ?? 'C';

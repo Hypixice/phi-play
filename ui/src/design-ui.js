@@ -835,6 +835,8 @@
       }
 
       function renderPlayPlaceholder(song) {
+        // 接了核心引擎时，舞台由 iframe 承载，这里不再画占位提示
+        if (window.__phiUseEngine) { const cv = document.getElementById('sim-phi-canvas'); if (cv) cv.style.display = 'none'; return; }
         const cv = document.getElementById('sim-phi-canvas');
         cv.width = window.innerWidth; cv.height = window.innerHeight;
         const g = cv.getContext('2d');

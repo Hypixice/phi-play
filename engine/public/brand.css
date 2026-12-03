@@ -582,6 +582,22 @@ body.embedded .footer {
   display: none;
 }
 
+body.embedded .layout {
+  display: block !important;
+  max-width: none;
+  margin: 0;
+}
+
+body.embedded .panel,
+body.embedded .board__bar,
+body.embedded .status {
+  display: none !important;
+}
+
+body.embedded .board {
+  position: static;
+  gap: 0;
+}
 body.embedded #stage {
   display: block !important;
   max-width: none;

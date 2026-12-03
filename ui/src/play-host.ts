@@ -142,7 +142,9 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
     // 先探测一次：引擎只在收到 probe 时回 ready，避免错过首帧事件
     frame.contentWindow?.postMessage({ namespace: NS, type: 'probe' }, origin);
   });
-  frame.src = `${base}index.html?parentOrigin=${encodeURIComponent(origin)}`;
+  const devEnv = (import.meta as unknown as { env?: { DEV?: boolean } }).env;
+  const bust = devEnv?.DEV ? `&_=${Date.now()}` : '';
+  frame.src = `${base}index.html?embedded=1&parentOrigin=${encodeURIComponent(origin)}${bust}`;
 
   void ready
     .then(() => request('createArchive', { url: blobUrl, name: options.chart.fileName }))
@@ -154,19 +156,24 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
 
   /** 材质包、延时与音量：任何一项失败都不该挡住开局 */
   const applySettings = async (): Promise<void> => {
-    if (options.resourcePackUrl != null) {
+    const attempt = async (label: string, run: () => Promise<unknown>): Promise<void> => {
       try {
-        const response = await fetch(options.resourcePackUrl);
+        await run();
+      } catch (error) {
+        console.warn(`[phiplay] ${label}失败，继续开局：`, error);
+      }
+    };
+    if (options.resourcePackUrl != null) {
+      await attempt('默认材质包应用', async () => {
+        const response = await fetch(options.resourcePackUrl as string);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const bytes = await response.arrayBuffer();
         await request('setResourcePack', { bytes });
-      } catch (error) {
-        console.warn('[phiplay] 默认材质包应用失败，继续使用内置贴图：', error);
-      }
+      });
     }
-    if (Number.isFinite(options.chartOffset)) await request('setChartOffset', { value: options.chartOffset });
-    if (Number.isFinite(options.musicVolume)) await request('setMusicVolume', { value: options.musicVolume });
-    if (Number.isFinite(options.soundVolume)) await request('setSoundVolume', { value: options.soundVolume });
+    if (Number.isFinite(options.chartOffset)) await attempt('设置谱面延时', () => request('setChartOffset', { offset: options.chartOffset }));
+    if (Number.isFinite(options.musicVolume)) await attempt('设置音乐音量', () => request('setMusicVolume', { value: options.musicVolume }));
+    if (Number.isFinite(options.soundVolume)) await attempt('设置音效音量', () => request('setSoundVolume', { value: options.soundVolume }));
   };
 
   const destroy = (): void => {
