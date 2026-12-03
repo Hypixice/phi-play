@@ -36,6 +36,10 @@ interface PlayOptions {
   resourcePackUrl?: string;
   /** 谱面延时（毫秒），写入内核 inputOffset */
   chartOffset?: number;
+  /** 按键缩放（内核 selectNoteScale 的取值范围，默认 1） */
+  noteScale?: number;
+  /** 背景变暗 0~1 */
+  backgroundDim?: number;
   musicVolume?: number;
   soundVolume?: number;
   onReady?: () => void;
@@ -172,6 +176,8 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
       });
     }
     if (Number.isFinite(options.chartOffset)) await attempt('设置谱面延时', () => request('setChartOffset', { offset: options.chartOffset }));
+    if (Number.isFinite(options.noteScale)) await attempt('设置按键缩放', () => request('setNoteScale', { scale: options.noteScale }));
+    if (Number.isFinite(options.backgroundDim)) await attempt('设置背景变暗', () => request('setBackgroundDim', { value: options.backgroundDim }));
     if (Number.isFinite(options.musicVolume)) await attempt('设置音乐音量', () => request('setMusicVolume', { value: options.musicVolume }));
     if (Number.isFinite(options.soundVolume)) await attempt('设置音效音量', () => request('setSoundVolume', { value: options.soundVolume }));
   };

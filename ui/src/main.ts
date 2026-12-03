@@ -264,6 +264,8 @@ function startPlay(song: UiSong, diffKey: string, incoming: Record<string, unkno
     autoplay: false,
     resourcePackUrl: './packs/phi-default.pack',
     chartOffset: num('offset', 0),
+    noteScale: num('notesize', 1),
+    backgroundDim: Math.max(0, Math.min(1, num('bgdim', 54) / 100)),
     musicVolume: num('bgmvol', 100) / 100,
     soundVolume: settings.hitsound === false ? 0 : 1,
     onResult: (result: PlayResult) => finishPlay(song, diffKey, result),
