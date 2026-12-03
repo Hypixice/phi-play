@@ -49,7 +49,7 @@ npm run serve
 - ✅ `engine/dist` 用静态服务器可直接跑通：页面加载、canvas、上传、播放按钮全在，console **0 error**
 - ✅ 引擎侧与 Scratch **零耦合**：`src` 全量 grep `Scratch.` / `runtime.` 0 命中；宿主通信仅在 `rpcBridge.ts`（`postMessage` 命名空间 `twphigros`）与 `index.ts` 6 处调用点
 - ✅ 已上线 GitHub Pages：<https://hypixice.github.io/phi-play/>（`main` 推送即自动构建 + 35 项契约测试 + 部署）
-- ✅ 门户页品牌化：`public/index.html` + 新增 `public/brand.css`（深色玻璃主题、中文化参数面板、内联 SVG 图标），署名按要求保留在 `.info` 与页脚
+- ✅ 门户页品牌化：`public/index.html` + `public/brand.css`，基于 **MDUI 2（Material Design 3）** 设计令牌与 `<mdui-button>` 组件（中文化参数面板、MD3 开关/填充输入框），署名按要求保留在 `.info` 与页脚
 - ✅ 支持上传皮肤资源包（`info.yml` + click/drag/flick/hold(.png) + `hit_fx.png`，打击音效可选），入口在首页「上传资源包」
 - ✅ 打击特效缩放修复：按**单帧**宽度归一化到 `8080 × hitFxScale`，屏幕尺寸统一为 `2.2 ×` 音符宽度（此前占位图只有 0.4 倍、真资源包又可能糊屏）
 - ⏳ 待做：剥离 `rpcBridge` 的父窗口依赖、本地设置面板（渲染清晰度/谱面延时/音量）、`?chart=<url>` 直接开谱、移动端适配、分享/市场

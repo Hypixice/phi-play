@@ -1,577 +1,737 @@
-/* PhiPlay 品牌样式
- * 只做"外观"，不改任何 DOM 契约：index.html 里的 id / class 行为与上游一致，
- * 引擎 JS（src/index.ts）通过 $id() 直接取元素、切换 .disabled / .fade，样式层不要依赖结构。
- * 加载顺序：utils/style.css → style.css（引擎自带）→ 本文件，所以这里的规则负责覆盖前两者。
+/* PhiPlay — 门户页样式
+ * 基于 MDUI 2 的 Material Design 3 设计令牌（--mdui-*），只做排版与控件外观，
+ * 不改动引擎依赖的元素 id 与原生 input/select 语义。
  */
 
-:root {
-  --pp-bg: #0a0a11;
-  --pp-bg-2: #12121c;
-  --pp-panel: rgba(255, 255, 255, 0.045);
-  --pp-panel-strong: rgba(255, 255, 255, 0.075);
-  --pp-line: rgba(255, 255, 255, 0.09);
-  --pp-text: #ececf5;
-  --pp-muted: #9aa0b8;
-  --pp-accent: #8a7bff;
-  --pp-accent-2: #3fe0ff;
-  --pp-danger: #ff6b81;
-  --pp-warn: #ffc65c;
-  --pp-ok: #62e6a6;
-  --pp-radius: 14px;
+/* ── 配色：中性深色 + 青蓝主色 ───────────────────────────── */
+:root,
+.mdui-theme-dark {
+  --pp-font: 'Roboto', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --mdui-color-primary: 130, 207, 255;
+  --mdui-color-on-primary: 0, 47, 61;
+  --mdui-color-primary-container: 0, 71, 91;
+  --mdui-color-on-primary-container: 202, 236, 255;
+  --mdui-color-secondary: 176, 200, 212;
+  --mdui-color-on-secondary: 26, 50, 60;
+  --mdui-color-secondary-container: 51, 75, 85;
+  --mdui-color-on-secondary-container: 204, 228, 240;
+
+  --mdui-color-surface: 18, 19, 22;
+  --mdui-color-surface-dim: 13, 14, 17;
+  --mdui-color-surface-bright: 58, 59, 64;
+  --mdui-color-surface-container-lowest: 10, 11, 13;
+  --mdui-color-surface-container-low: 24, 25, 29;
+  --mdui-color-surface-container: 28, 29, 34;
+  --mdui-color-surface-container-high: 37, 38, 43;
+  --mdui-color-surface-container-highest: 46, 47, 52;
+  --mdui-color-surface-variant: 64, 71, 75;
+  --mdui-color-on-surface: 228, 226, 227;
+  --mdui-color-on-surface-variant: 190, 199, 204;
+  --mdui-color-outline: 140, 149, 154;
+  --mdui-color-outline-variant: 62, 71, 76;
+  --mdui-color-background: 13, 14, 17;
+  --mdui-color-on-background: 228, 226, 227;
+
+  --pp-radius: var(--mdui-shape-corner-large);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
 }
 
 body {
-  background:
-    radial-gradient(900px 520px at 12% -8%, rgba(138, 123, 255, 0.20), transparent 60%),
-    radial-gradient(820px 480px at 92% 4%, rgba(63, 224, 255, 0.14), transparent 62%),
-    var(--pp-bg);
-  color: var(--pp-text);
-  text-align: center;
-  min-height: 100vh;
+  margin: 0;
+  font-family: var(--pp-font);
+  background: rgb(var(--mdui-color-background));
+  color: rgb(var(--mdui-color-on-surface));
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 引擎脚本会把 .main 显示出来（utils/style.css 里默认 display:none） */
+.main {
+  display: block;
 }
 
 .index {
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
   align-items: stretch;
-  min-height: 100vh;
-  gap: 0;
+  gap: 20px;
+  padding: 32px 16px 40px;
 }
 
-.main {
-  /* 仍由 utils/main.js 在资源就绪后置为 block */
-  width: 100%;
-  max-width: 980px;
-  margin: 0 auto;
-  padding: 34px 20px 8px;
-  box-sizing: border-box;
-}
-
-/* ---------- 头部 ---------- */
-.hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 22px;
-}
-
-.brand {
+/* ── 页头（小号 top app bar） ────────────────────────────── */
+.appbar {
+  text-align: left;
+  margin-inline: auto;
   display: flex;
   align-items: center;
   gap: 14px;
+  width: 100%;
+  max-width: 760px;
+  padding: 4px 4px 0;
 }
 
-.brand-mark {
+.appbar__mark {
+  flex: none;
   display: grid;
   place-items: center;
-  width: 54px;
-  height: 54px;
-  border-radius: 16px;
-  background: linear-gradient(150deg, rgba(138, 123, 255, 0.22), rgba(63, 224, 255, 0.10));
-  border: 1px solid var(--pp-line);
-  box-shadow: 0 10px 30px rgba(80, 70, 220, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  width: 44px;
+  height: 44px;
+  color: rgb(var(--mdui-color-primary));
 }
 
-.brand-mark svg {
-  width: 34px;
-  height: 34px;
-  display: block;
+.appbar__mark svg {
+  width: 100%;
+  height: 100%;
 }
 
-.brand-text {
-  text-align: left;
+.appbar__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .title {
   margin: 0;
-  font-size: 30px;
-  line-height: 1.1;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  color: var(--pp-text);
-  background: linear-gradient(96deg, #ffffff 8%, #c9c4ff 46%, #8ef0ff 92%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  font-size: 1.375rem;
+  font-weight: 400;
+  line-height: 1.75rem;
+  letter-spacing: 0;
+  color: rgb(var(--mdui-color-on-surface));
 }
 
 .title small {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--pp-muted);
-  -webkit-text-fill-color: var(--pp-muted);
-  vertical-align: middle;
+  margin-left: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: rgb(var(--mdui-color-on-surface-variant));
 }
 
 .tagline {
-  margin: 3px 0 0;
-  font-size: 13px;
-  color: var(--pp-muted);
-  letter-spacing: 0.02em;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  color: rgb(var(--mdui-color-on-surface-variant));
 }
 
 .info {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--pp-muted);
+  margin: 2px 0 0;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  color: rgb(var(--mdui-color-outline));
 }
 
 .info a {
-  color: var(--pp-accent-2);
+  color: rgb(var(--mdui-color-primary));
+  text-decoration: none;
 }
 
-.profile {
-  margin: 2px 0 0;
-  font-size: 12.5px;
-  line-height: 1.85;
-  color: #b9bed4;
+.info a:hover {
+  text-decoration: underline;
 }
 
-.profile b {
-  color: #e6e9f7;
-  font-weight: 600;
+/* ── 主卡片 ─────────────────────────────────────────────── */
+.card {
+  text-align: left;
+  margin-inline: auto;
+  width: 100%;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border-radius: var(--pp-radius);
+  background: rgb(var(--mdui-color-surface-container-low));
+  border: 1px solid rgb(var(--mdui-color-outline-variant) / 0.55);
 }
 
-/* ---------- 控制卡片 ---------- */
-.panel {
-  background: linear-gradient(180deg, var(--pp-panel-strong), var(--pp-panel));
-  border: 1px solid var(--pp-line);
-  border-radius: 18px;
-  padding: 16px 18px 18px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(10px);
-  text-align: center;
-}
-
-.panel-row {
+.card__top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
+  gap: 10px 12px;
+  padding-bottom: 4px;
 }
 
-.panel-row + .panel-row {
-  margin-top: 8px;
-}
-
-.actions#uploader,
 #uploader {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 #uploader-select {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#uploader-select label,
+.pack-row label[for='pack-file'],
+#uploader-pack {
   display: inline-flex;
-  gap: 8px;
+  align-items: center;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--mdui-shape-corner-full);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.00625rem;
+  color: rgb(var(--mdui-color-primary));
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--mdui-motion-duration-short2) var(--mdui-motion-easing-standard);
+}
+
+#uploader-select label:hover,
+.pack-row label[for='pack-file']:hover,
+#uploader-pack:hover {
+  background: rgb(var(--mdui-color-primary) / 0.08);
 }
 
 .pack-row {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 10px;
+  margin-left: auto;
+}
+
+#pack-file {
+  display: none;
 }
 
 .pack-status {
-  font-size: 12px;
-  color: var(--pp-muted);
-  max-width: 22em;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--mdui-shape-corner-small);
+  border: 1px solid rgb(var(--mdui-color-outline-variant));
+  font-size: 0.75rem;
+  letter-spacing: 0.025rem;
+  color: rgb(var(--mdui-color-on-surface-variant));
   white-space: nowrap;
 }
 
 .pack-status[data-state='ok'] {
-  color: var(--pp-ok);
+  border-color: transparent;
+  background: rgb(var(--mdui-color-secondary-container));
+  color: rgb(var(--mdui-color-on-secondary-container));
 }
 
 .pack-status[data-state='error'] {
-  color: var(--pp-danger);
+  border-color: transparent;
+  background: rgb(var(--mdui-color-error-container));
+  color: rgb(var(--mdui-color-on-error-container));
 }
 
-.pack-status[data-state='busy'] {
-  color: var(--pp-warn);
+.card__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgb(var(--mdui-color-outline-variant) / 0.45);
 }
 
-/* ---------- 按钮 ---------- */
-.panel input[type='button'],
-.panel button,
-.panel label#uploader-pack,
-.panel label[for='pack-file'] {
+/* ── 按钮：原生 input 与 MDUI 组件统一成 MD3 外观 ───────── */
+.card input[type='button'],
+.practice-controls button {
+  appearance: none;
+  height: 40px;
+  padding: 0 20px;
+  border: none;
+  border-radius: var(--mdui-shape-corner-full);
+  background: transparent;
+  color: rgb(var(--mdui-color-primary));
   font-family: inherit;
-  font-size: 13px;
-  line-height: 1;
-  padding: 10px 16px;
-  border-radius: 10px;
-  border: 1px solid var(--pp-line);
-  background: rgba(255, 255, 255, 0.055);
-  color: var(--pp-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.00625rem;
   cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+  transition:
+    background-color var(--mdui-motion-duration-short2) var(--mdui-motion-easing-standard),
+    box-shadow var(--mdui-motion-duration-short2) var(--mdui-motion-easing-standard);
 }
 
-.panel input[type='button']:hover,
-.panel button:hover,
-.panel label#uploader-pack:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.2);
+.card input[type='button']:hover,
+.practice-controls button:hover {
+  background: rgb(var(--mdui-color-primary) / 0.08);
 }
 
-.panel input[type='button']:active,
-.panel button:active {
-  transform: translateY(1px);
+.card input.mdui-fill,
+.practice-controls button#practice-start-button {
+  background: rgb(var(--mdui-color-primary));
+  color: rgb(var(--mdui-color-on-primary));
+  padding: 0 24px;
 }
 
-.panel input[type='button'].primary,
-.panel input[type='button']#uploader-upload,
-.panel input[type='button']#btn-play {
-  border: 1px solid transparent;
-  background: linear-gradient(120deg, #7b6bff, #3bcdff);
-  color: #0b0b14;
-  font-weight: 700;
-  box-shadow: 0 10px 26px rgba(96, 96, 255, 0.32);
+.card input.mdui-fill:hover {
+  background: rgb(var(--mdui-color-primary) / 0.9);
+  box-shadow: var(--mdui-elevation-level1);
 }
 
-.panel input[type='button'].primary:hover,
-.panel input[type='button']#uploader-upload:hover,
-.panel input[type='button']#btn-play:hover {
-  filter: brightness(1.08);
+.card input.mdui-tonal {
+  background: rgb(var(--mdui-color-secondary-container));
+  color: rgb(var(--mdui-color-on-secondary-container));
+  padding: 0 24px;
 }
 
-.panel label#uploader-pack {
-  display: inline-flex;
-  align-items: center;
-  border-style: dashed;
-  border-color: rgba(138, 123, 255, 0.55);
-  color: #cfcaff;
+.card input.mdui-tonal:hover {
+  background: rgb(var(--mdui-color-secondary-container) / 0.88);
 }
 
-#uploader-file,
-#uploader-dir {
-  font-size: 13px;
-  padding: 9px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--pp-line);
-  background: rgba(255, 255, 255, 0.055);
-  color: var(--pp-text);
-  cursor: pointer;
+.card input.mdui-large {
+  height: 48px;
+  padding: 0 32px;
+  font-size: 0.9375rem;
 }
 
-#uploader-file:hover,
-#uploader-dir:hover {
-  background: rgba(255, 255, 255, 0.1);
+.card input[type='button'].disabled,
+.card input[type='button']:disabled,
+.card .disabled input[type='button'],
+.card .disabled label {
+  opacity: 0.38;
+  pointer-events: none;
+  box-shadow: none;
 }
 
-.secondary-row {
-  margin-top: 12px !important;
-  padding-top: 12px;
-  border-top: 1px dashed rgba(255, 255, 255, 0.08);
-}
-
-/* ---------- 参数区 ---------- */
+/* ── 表单 ───────────────────────────────────────────────── */
 #select {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px dashed rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 18px;
+  padding: 16px 0 4px;
+  transition: opacity var(--mdui-motion-duration-short3) var(--mdui-motion-easing-standard);
 }
 
-/* 覆盖 utils/style.css 的 `#select div { display:inline-block }` */
-#select div,
-#select label {
-  display: flex;
-  align-items: center;
+#select.disabled {
+  opacity: 0.38;
+  pointer-events: none;
 }
 
+#select .fields {
+  display: grid;
+}
 .fields {
-  display: flex !important;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
 }
 
+#select .field {
+  display: flex;
+}
 .field {
-  flex: 1 1 168px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.055);
-  text-align: left;
-}
-
-.field.narrow {
-  flex: 0 1 118px;
 }
 
 .field > span {
-  flex: 0 0 auto;
-  font-size: 12px;
-  color: var(--pp-muted);
-  white-space: nowrap;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  letter-spacing: 0.025rem;
+  color: rgb(var(--mdui-color-on-surface-variant));
+  padding-left: 2px;
 }
 
-.field > select,
-.field > input.input {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-#select select,
-#select input.input,
-#select input[type='number'] {
+.field select,
+.field .input {
+  width: 100%;
+  height: 52px;
+  margin: 0;
+  padding: 0 14px;
   font-family: inherit;
-  font-size: 13px;
-  color: var(--pp-text);
-  background: rgba(10, 10, 18, 0.72);
-  border: 1px solid var(--pp-line);
-  border-radius: 8px;
-  padding: 7px 8px;
+  font-size: 0.9375rem;
+  color: rgb(var(--mdui-color-on-surface));
+  background: rgb(var(--mdui-color-surface-container-high));
+  border: none;
+  border-bottom: 1px solid rgb(var(--mdui-color-outline));
+  border-radius: var(--mdui-shape-corner-extra-small) var(--mdui-shape-corner-extra-small) 0 0;
+  appearance: none;
+  transition:
+    background-color var(--mdui-motion-duration-short2) var(--mdui-motion-easing-standard),
+    border-color var(--mdui-motion-duration-short2) var(--mdui-motion-easing-standard);
+}
+
+.field select {
+  padding-right: 34px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='%23bec7cc'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+
+.field select:hover,
+.field .input:hover {
+  background-color: rgb(var(--mdui-color-surface-container-highest));
+}
+
+.field select:focus,
+.field .input:focus {
   outline: none;
+  border-bottom: 2px solid rgb(var(--mdui-color-primary));
+  background-color: rgb(var(--mdui-color-surface-container-highest));
+}
+
+.field .input::placeholder {
+  color: rgb(var(--mdui-color-outline));
+}
+
+.field select option {
+  background: rgb(var(--mdui-color-surface-container-high));
+  color: rgb(var(--mdui-color-on-surface));
+}
+
+.field.narrow {
   max-width: 100%;
 }
 
-#select select:focus,
-#select input.input:focus,
-#select input[type='number']:focus {
-  border-color: rgba(138, 123, 255, 0.75);
-  box-shadow: 0 0 0 3px rgba(138, 123, 255, 0.16);
+/* ── 开关：原生 checkbox 按 MD3 开关外观绘制 ─────────────
+ * 必须保持原生 input，因为引擎的 status.reg() 只接受
+ * <input> / <select> / <textarea>（其它节点会抛
+ * "Node must be <input>, <select> or <textarea>"）。
+ */
+#select .toggles {
+  display: grid;
 }
-
-#select select option {
-  background: #12121c;
-  color: var(--pp-text);
-}
-
 .toggles {
-  display: flex !important;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px 14px;
-  padding-top: 2px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 4px 18px;
+  padding: 2px 0;
 }
 
 .toggles > div {
-  display: inline-flex !important;
+  display: flex;
   align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+
+#select .toggles input[type='checkbox'],
+.practice-loop input[type='checkbox'] {
+  display: inline-block !important;
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 32px;
+  margin: 0;
+  border: 2px solid rgb(var(--mdui-color-outline));
+  border-radius: var(--mdui-shape-corner-full);
+  background: rgb(var(--mdui-color-surface-container-highest));
+  cursor: pointer;
+  transition:
+    background-color var(--mdui-motion-duration-short3) var(--mdui-motion-easing-standard),
+    border-color var(--mdui-motion-duration-short3) var(--mdui-motion-easing-standard);
+}
+
+.toggles input[type='checkbox']::after,
+.practice-loop input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgb(var(--mdui-color-outline));
+  transform: translateY(-50%);
+  transition:
+    left var(--mdui-motion-duration-short3) var(--mdui-motion-easing-emphasized),
+    width var(--mdui-motion-duration-short3) var(--mdui-motion-easing-emphasized),
+    height var(--mdui-motion-duration-short3) var(--mdui-motion-easing-emphasized),
+    background-color var(--mdui-motion-duration-short3) var(--mdui-motion-easing-standard);
+}
+
+#select .toggles input[type='checkbox']:checked,
+.practice-loop input[type='checkbox']:checked {
+  background: rgb(var(--mdui-color-primary));
+  border-color: rgb(var(--mdui-color-primary));
+}
+
+#select .toggles input[type='checkbox']:checked::after,
+.practice-loop input[type='checkbox']:checked::after {
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  background: rgb(var(--mdui-color-on-primary));
+}
+
+#select .toggles input[type='checkbox']:focus-visible {
+  outline: 2px solid rgb(var(--mdui-color-primary));
+  outline-offset: 3px;
+}
+
+#select .toggles input[type='checkbox'] + label::before,
+.practice-loop input[type='checkbox'] + label::before {
+  display: none !important;
+  content: none !important;
 }
 
 .toggles label {
-  font-size: 12.5px;
-  color: #cfd3e6;
+  font-size: 0.875rem;
+  letter-spacing: 0.00625rem;
+  color: rgb(var(--mdui-color-on-surface-variant));
   cursor: pointer;
-  display: inline-flex !important;
-  align-items: center;
+  user-select: none;
 }
 
-input[type='checkbox'] + label::before,
-input[type='radio'] + label::before {
-  color: var(--pp-accent-2);
+.toggles > div.disabled,
+.toggles > div.disabled label {
+  opacity: 0.38;
+  pointer-events: none;
 }
 
+/* ── 播放行 ─────────────────────────────────────────────── */
+#select .play-row {
+  display: flex;
+}
 .play-row {
-  display: flex !important;
+  display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  align-items: center;
   gap: 10px;
-  margin-top: 4px;
+  padding: 6px 0 0;
 }
 
 .status {
-  margin-top: 12px;
-  font-size: 12.5px;
-  color: var(--pp-muted);
-  min-height: 1.4em;
+  text-align: center;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: rgb(var(--mdui-color-on-surface-variant));
+  padding-top: 6px;
+  min-height: 24px;
 }
 
-.status strong,
-#msg-out {
-  font-weight: 500;
-  color: var(--pp-muted);
+.status strong {
+  font-weight: 400;
 }
 
-.status strong.error,
-strong.error {
-  color: var(--pp-danger);
+/* ── 舞台 ───────────────────────────────────────────────── */
+#stage {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 760px;
+  border-radius: var(--pp-radius);
+  overflow: hidden;
+  background: #000;
+  box-shadow: var(--mdui-elevation-level2);
 }
 
-strong.warning {
-  color: var(--pp-warn);
-}
-
-strong.accept {
-  color: var(--pp-ok);
-}
-
-/* ---------- 舞台 ---------- */
-/* 未载入谱面时画布带 .fade（visibility:hidden），此时整块舞台收起，避免顶出一个空块。 */
 #stage:has(canvas.fade) {
   display: none;
 }
 
-#stage {
-  margin: 18px auto 0;
-  border-radius: var(--pp-radius);
-  overflow: hidden;
-  background-color: rgba(0, 0, 0, 0.35);
-  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
-  max-width: 100%;
-}
-
 #stage canvas {
   display: block;
-  max-width: 100%;
+  width: 100%;
+  height: auto;
 }
 
-/* ---------- 覆盖层（资源管理 / 更多设置） ---------- */
-.cover-view.cover-view {
-  position: fixed;
-  inset: 0;
-  z-index: 300;
-  display: flex;
-  flex-direction: column;
-  background: rgba(8, 8, 14, 0.94);
-  backdrop-filter: blur(12px);
-  color: var(--pp-text);
-  padding: 18px;
-  box-sizing: border-box;
+/* ── 覆盖层与页脚 ───────────────────────────────────────── */
+.cover-view {
+  border-radius: var(--pp-radius);
 }
 
-.cover-view .view-nav {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  flex-wrap: wrap;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--pp-line);
-}
-
-.cover-view .view-nav a {
-  font-size: 13px;
-  padding: 8px 14px;
-  border-radius: 9px;
-  border: 1px solid var(--pp-line);
-  color: var(--pp-text);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.cover-view .view-content {
-  flex: 1;
-  overflow: auto;
-  padding: 16px 8px;
-  text-align: left;
-  font-size: 13px;
-  line-height: 1.8;
-}
-
-.cover-view .view-content a {
-  color: var(--pp-accent-2);
-}
-
-/* ---------- 页脚 ---------- */
 .footer {
-  margin: auto 0 0;
-  padding: 26px 20px 30px;
-  font-size: 12px;
-  line-height: 1.9;
-  color: #7f859c;
+  margin-inline: auto;
+  width: 100%;
+  max-width: 760px;
+  text-align: center;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: rgb(var(--mdui-color-outline));
+  padding-top: 4px;
 }
 
 .footer p {
-  margin: 0;
-}
-
-.footer p + p {
-  margin-top: 2px;
-  color: #666b80;
+  margin: 2px 0;
 }
 
 .footer a {
-  color: var(--pp-accent-2);
+  color: rgb(var(--mdui-color-primary));
+  text-decoration: none;
 }
 
-/* ---------- 状态类：保持上游语义 ---------- */
-.disabled {
-  opacity: 0.32;
-  pointer-events: none;
-  filter: saturate(0.5);
+/* 嵌入 TurboWarp / iframe 时铺满 */
+body.embedded {
+  overflow: hidden;
 }
 
-.fade {
-  opacity: 0 !important;
-  visibility: hidden;
-}
-
-/* ---------- 内嵌（Tw 壳）模式：贴满窗口 ---------- */
-body.embedded .main {
-  max-width: none;
+body.embedded .index {
   padding: 0;
+  gap: 0;
 }
 
-body.embedded .hero,
-body.embedded .panel,
+body.embedded .appbar,
+body.embedded .card,
 body.embedded .footer {
   display: none;
 }
 
 body.embedded #stage {
-  margin: 0;
+  display: block !important;
+  max-width: none;
   border-radius: 0;
   box-shadow: none;
 }
 
-/* ---------- 窄屏 ---------- */
 @media (max-width: 640px) {
-  .main {
-    padding: 22px 12px 6px;
+  .index {
+    padding: 20px 10px 28px;
   }
 
-  .title {
-    font-size: 24px;
+  .card {
+    padding: 14px;
   }
 
-  .brand-mark {
-    width: 44px;
-    height: 44px;
-    border-radius: 13px;
+  .pack-row {
+    margin-left: 0;
   }
 
-  .brand-mark svg {
-    width: 28px;
-    height: 28px;
+  .fields {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   }
+}
 
-  .panel {
-    padding: 12px 12px 14px;
-    border-radius: 15px;
-  }
+/* ── 上传谱面下拉菜单（MD3 菜单样式） ──────────────────── */
+#uploader {
+  position: relative;
+}
 
-  .field {
-    flex: 1 1 100%;
-  }
+#uploader-select {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 168px;
+  padding: 6px;
+  border: none;
+  border-radius: var(--mdui-shape-corner-small);
+  background: rgb(var(--mdui-color-surface-container-high));
+  box-shadow: var(--mdui-elevation-level3);
+  overflow: hidden;
+}
 
-  .field.narrow {
-    flex: 1 1 calc(50% - 5px);
-  }
+#uploader-select > label {
+  justify-content: flex-start;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: var(--mdui-shape-corner-extra-small);
+  font-size: 0.875rem;
+  font-weight: 400;
+  letter-spacing: 0.00625rem;
+  color: rgb(var(--mdui-color-on-surface));
+  text-align: left;
+}
 
-  .panel input[type='button'],
-  .panel button,
-  #uploader-file,
-  #uploader-dir,
-  .panel label#uploader-pack {
-    padding: 9px 12px;
-  }
+#uploader-select > label:hover {
+  background: rgb(var(--mdui-color-on-surface) / 0.08);
+  color: rgb(var(--mdui-color-on-surface));
+}
 
-  .pack-status {
-    max-width: 100%;
-  }
+/* ── 引擎内建弹窗 / 消息盒：跟随深色主题 ──────────────── */
+.modal-window,
+.modal,
+.msg-box-wrap {
+  border-radius: var(--pp-radius) !important;
+}
+
+.msgbox {
+  border-color: rgb(var(--mdui-color-outline-variant));
+  border-radius: var(--mdui-shape-corner-small);
+  font-family: 'Roboto Mono', Consolas, Menlo, monospace;
+}
+
+.msgbox[type='notice'] {
+  background-color: rgb(var(--mdui-color-surface-container-high));
+  color: rgb(var(--mdui-color-on-surface));
+}
+
+.msgbox[type='warn'] {
+  background-color: rgb(255 214 130 / 0.14);
+  color: rgb(255 214 130);
+}
+
+.msgbox[type='error'] {
+  background-color: rgb(var(--mdui-color-error-container) / 0.35);
+  color: rgb(var(--mdui-color-error));
+}
+
+/* 日志/设置弹层容器 */
+.cover-view .view-content,
+.cover-view .view-nav {
+  color: rgb(var(--mdui-color-on-surface));
+}
+
+.cover-view .view-nav a {
+  color: rgb(var(--mdui-color-primary));
+}
+
+/* ── 弹层（fireModal / 资源管理 / 更多设置 / 日志） ────── */
+.cover-view {
+  color: rgb(var(--mdui-color-on-surface));
+}
+
+.cover-view .view-nav {
+  border: none;
+  border-radius: var(--mdui-shape-corner-medium) var(--mdui-shape-corner-medium) 0 0;
+  background: rgb(var(--mdui-color-surface-container-high));
+  overflow: hidden;
+}
+
+.cover-view .view-nav a,
+.cover-view .view-nav p {
+  margin: 0;
+  border: none;
+  background: transparent;
+  color: rgb(var(--mdui-color-on-surface-variant));
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.009375rem;
+  padding: 0.75rem 0.5rem;
+}
+
+.cover-view .view-nav a:hover,
+.cover-view .view-nav a.active {
+  background: rgb(var(--mdui-color-primary) / 0.12);
+  color: rgb(var(--mdui-color-primary));
+}
+
+.cover-view .view-content {
+  margin-top: 0;
+  border: none;
+  border-radius: 0 0 var(--mdui-shape-corner-medium) var(--mdui-shape-corner-medium);
+  background: rgb(var(--mdui-color-surface-container));
+  color: rgb(var(--mdui-color-on-surface));
+  padding: 3% 4% 2.5%;
+}
+
+.cover-view .view-content a {
+  color: rgb(var(--mdui-color-primary));
+}
+
+.cover-view .view-content::-webkit-scrollbar {
+  width: 8px;
+}
+
+.cover-view .view-content::-webkit-scrollbar-thumb {
+  background: rgb(var(--mdui-color-outline-variant));
+  border-radius: 8px;
 }

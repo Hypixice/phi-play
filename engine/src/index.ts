@@ -1,3 +1,4 @@
+import './ui/mdui';
 import './style.css';
 import { lastupdate, pubdate, version } from '../scripts/meta.json';
 import { full } from '@/js/common.js';
