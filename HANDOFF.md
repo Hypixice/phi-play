@@ -243,3 +243,42 @@ canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: r.lef
 - 判定 / 线速语义对照 **phire / prpr**（Phira 开源实现）核对，仅行为对照，未复制代码。
 - 不内置任何 Phigros 官方曲目 / 曲绘 / 皮肤素材；材质包默认包来自 `PhiPack.zip`，评级图与界面音效来自
   `美术资源/`（WAV → OGG，16.9 MB → 1.45 MB）。
+
+## 2026-12-05 本轮：暂停/加载/选曲页/开发者模式（提交 `8befa68`）
+
+### 暂停链路（此前完全没接通）
+- 现象：点暂停后谱面与音乐在面板后面继续跑；`#pause-overlay` 被 iframe 完全盖住。
+- 根因 1：`ui/src/design-ui.js` 的 `togglePause()` 只切 DOM，从不通知核心。
+- 根因 2：`#pause-overlay` 是 `#view-play` 子元素、`z-index: 500`，而宿主播放层 `.phiplay-player-overlay` 是 body 下 fixed、`z-index: 9000`。
+- 修法：
+  - `ui/src/design.css` `#pause-overlay { z-index: 9500 }`；
+  - `ui/src/design-ui.js` 抽出 `applyPauseUI(open)`，打开时 `document.body.append(overlay)`；`togglePause` = `applyPauseUI` + `state.pauseCb(open)`；`#btn-pause-quit` 先 `state.quitCb()` 再切视图；
+  - `ui/src/play-host.ts` 删掉自绘的 `.phiplay-pause`（第二套面板），新增 `PlayOptions.onPauseState`，核心画布暂停键按下时把 UI 面板同步出来；
+  - `ui/src/main.ts` 接 `ui.onPause` / `ui.onQuit` / `onPauseState → ui.syncPaused`。
+- 顺带把暂停界面按原版收敛：`#pause-overlay` 只留 `rgba(0,0,0,.22)` + `blur(16px)`，`.pause-band` 去底色，`.pause-btn` 96px、svg 76px。
+
+### 加载页
+- `minLoadingMs` 1950 → 2680，并加 `minimumLoadingDone` / `revealPending` 双闸：核心加载完自己就会 `state:playing`，早先 `revealFrame()` 被事件提前触发，最短展示形同虚设。
+- `#cl-credits` 加 `skewX(var(--slant))` + 左侧细边框，谱师/画师跟曲绘一起斜切（对齐 p3）。
+- 背景预模糊：`preblurCover(url)`（320px 小图 + `blur(14px)` → jpeg 0.74，按 url 缓存），选曲页 `setBgStatic` 与加载页 `#cl-curtain` 都吃缓存图，`.bg-layer` 的实时 `blur(24px)` 降到 10px。
+
+### 选曲页
+- `.focus-dark-bg` 阴影改扩散（`0 0 34px 6px` + `0 12px 52px 10px`），原来 `0 8px 26px` 在矮斜切块上被压成硬边。
+- 选中卡与加载页上移：`#song-highlight-fixed` `42vh → 38vh`。
+- 分数整数 + 7 位补零（`String(Math.round(score)).padStart(7,'0')`），`normalizeStoredScores()` 顺手把旧存档里的浮点分数取整回写。
+- `.score-grade` 放大到 6vh；底面加深（`.song-left-backdrop .44` / `.score-bar .62` / `.mod-tab .52`）。
+- 「操作」按钮接真实功能：删除 / 清除本曲成绩 / 移动到其它章节（顺序轮换），弹窗里显示当前最佳成绩。
+
+### 其它
+- 结算：Auto Play 与练习模式标 `AUTO PLAY · 本局不计入成绩`（`data.unranked`），本来就没写库，只是以前不提示；删掉「模拟结算」按钮与 `renderPlayPlaceholder` 残稿。
+- 开发者模式：`?dev=1` 或 1.2s 内连点五次右上头像；面板可调 UI 缩放 / 粒子大小 / 粒子扩散，并给核心开 `debug.hud`；参数存 `localStorage['biligros-dev-params']`。
+- 打击粒子减半：`HIT_PARTICLE_SIZE 3.2 → 1.6`、`HIT_PARTICLE_SPREAD 1.1 → 0.55`，`hit-test.ts` 同步 `1.6`。
+- 打谱界面字体：`applySettings()` 里补 `setFontUrl({ url: './fonts/Phigros.woff2' })`。
+- 开屏三段（工作室/警告/点击开始）去掉多余点击音效。
+- MOD 卡片统一 `width: 100%`，删掉原来让右边缘缩成台阶的 `nth-child` 负 margin。
+- 账号页：`.set-acc-card` `37vh → 28vh`；`编辑` 按钮没字是 `.set-acc-header span`（后代选择器）把按钮里的 span 刷成白字，改 `> span` 并给 `.set-edit-btn span` 黑色。
+- 结算音乐去掉淡入：`LoopedBgm.play(name, loop, fadeInMs)` 支持 0 时长，`enterView('result')` 用 `ui-result` 立即满音量。
+
+### 验收
+本地与线上同 bundle（`index-DQ8LOVKs.js` / `index-qMTIRbxk.css`），`npm test` 35 pass。
+校准试听：`calibration.ogg` 实测 2.003s、强拍在 0.00/0.50/1.00/1.85s，第三拍常量 1.000s 与音频一致。
