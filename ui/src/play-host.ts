@@ -1,17 +1,12 @@
 /**
  * 播放宿主：UI 框架与核心引擎之间的唯一接口。
  *
- * 分离约定：
- *   - UI 只知道自己有哪些谱面、要打哪个难度；
- *   - 核心引擎是独立网页（engine/ 的构建产物），通过 iframe 挂载；
- *   - 双方只用一条 RPC 协议通信（namespace: twphigros），
- *     请求 { type:'request', id, op, payload }，响应 { type:'response', id, ok, result|error }，
- *     引擎主动推 { type:'event', event, ...payload }（state / progress / ended / error / ready / paused）。
- *   - UI 不 import 任何引擎代码，引擎也不认识 UI 的任何 DOM。
- *
- * 生命周期：mount 时 iframe 先隐藏（保持设计稿的谱面加载页可见），
- * 等核心进入 playing 才把 iframe 淡入；暂停由 UI 自己的面板接管（核心画面加模糊）。
+ * 生命周期：
+ *  - mount 时 `#chart-loading`（z-index: 9200）在最顶层展示完整谱面加载过渡动画（曲名/定数/曲绘/谱师/画师/Tip）；
+ *  - 底下挂载核心 iframe（z-index: 9000）并行完成归档解析与参数下发，且至少等待开场加载动画展示到位后再触发 `play`；
+ *  - 核心进入 playing 后立即调 `onPlayable()` 让 `#chart-loading` 右滑淡出，无缝露出演奏舞台。
  */
+import { sfx } from './audio';
 import type { StoredChart } from './storage';
 
 export interface PlayResult {
@@ -23,17 +18,16 @@ export interface PlayResult {
   good: number;
   bad: number;
   miss: number;
+  early: number;
+  late: number;
   finished: boolean;
 }
 
 export interface PlayHandle {
   destroy(): void;
-  /** 暂停 / 继续：由 UI 的暂停面板调用 */
   pause(): void;
   resume(): void;
-  /** 重开：销毁后由调用方重新 mount */
   restart(): void;
-  /** 主动退出（回到选曲页） */
   quit(): void;
   readonly state: string;
 }
@@ -43,39 +37,29 @@ interface PlayOptions {
   diff: string;
   engineBase?: string;
   autoplay?: boolean;
-  /** 材质包原始字节（默认包或用户导入的自定义包，由 pack.ts 解析好） */
+  mirror?: boolean;
+  practice?: boolean;
   resourcePack?: ArrayBuffer;
-  /** 背景曲绘 URL：用来和谱面加载页做同底色的无缝衔接 */
   cover?: string | null;
-  /** 兼容旧调用：直接给 URL，内核会自己去 fetch */
   resourcePackUrl?: string;
-  /** 谱面延时（毫秒），写入内核 inputOffset */
   chartOffset?: number;
-  /** 按键缩放（内核 selectNoteScale 的取值范围，默认 1） */
   noteScale?: number;
-  /** 背景变暗 0~1 */
   backgroundDim?: number;
   musicVolume?: number;
   soundVolume?: number;
-  /** 核心舞台已出画面（可撤下加载页） */
+  /** 最短加载页展示时长（毫秒），确保谱师/画师/曲绘加载动画能完整入场 */
+  minLoadingMs?: number;
   onPlayable?: () => void;
   onProgress?: (progress: number) => void;
   onResult?: (result: PlayResult) => void;
   onError?: (error: string) => void;
-  /** 重开一局（销毁当前实例后由调用方重新 mount） */
   onRestart?: () => void;
-  /** 退出演奏（回到选曲页） */
   onQuit?: () => void;
 }
 
 const NS = 'twphigros';
 let requestSeq = 0;
 
-/**
- * 核心引擎地址：
- *   - 开发时（`npm run dev:ui`）UI 跑在 5181，核心被 bundle 到 `ui/public/engine/`，用 `./engine/`；
- *   - 线上 UI 在 `/play/`，核心在同域根路径，用 `../`。
- */
 function inferEngineBase(): string {
   const path = window.location.pathname;
   if (/\/play(\/|\/index\.html)?$/.test(path)) return '../';
@@ -87,11 +71,8 @@ function toResult(payload: Record<string, unknown>): PlayResult {
     const value = Number(payload[key]);
     return Number.isFinite(value) ? value : 0;
   };
-  // 核心的 `accuracy` 是 0~1 的比例（engine/src/components/Stat.ts 的 accNum），
-  // UI 全程按百分数（0~100）使用：显示、评级、rks 都依赖这个口径，这里统一换算。
   const accRatio = num('accuracy');
   return {
-    // 核心的分数是浮点算出来的（acc * 1000000），结算页要显示成整数
     score: Math.round(num('score')),
     acc: accRatio <= 1 ? accRatio * 100 : accRatio,
     combo: num('combo'),
@@ -100,6 +81,8 @@ function toResult(payload: Record<string, unknown>): PlayResult {
     good: num('good'),
     bad: num('bad'),
     miss: num('miss'),
+    early: num('goodEarly'),
+    late: num('goodLate'),
     finished: true
   };
 }
@@ -108,12 +91,12 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
   const base = options.engineBase ?? inferEngineBase();
   const blobUrl = URL.createObjectURL(options.chart.file);
   const origin = window.location.origin;
+  const mountedAt = performance.now();
+  const minLoadingMs = options.minLoadingMs ?? 1950;
 
   const overlay = document.createElement('div');
   overlay.className = 'phiplay-player-overlay is-loading';
 
-  // 底色曲绘：和谱面加载页底部那张是同一张图、同样的模糊与亮度，
-  // iframe 淡入的这 260ms 里背景不会突然从「磨砂曲绘」跳成纯黑。
   if (options.cover != null && options.cover !== '') {
     const cover = document.createElement('div');
     cover.className = 'phiplay-player-cover';
@@ -125,7 +108,6 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
   frame.className = 'phiplay-player-frame';
   frame.setAttribute('allow', 'autoplay; fullscreen; gamepad');
 
-  // 暂停面板（UI 层自己画，核心只负责暂停与模糊）
   const pausePanel = document.createElement('div');
   pausePanel.className = 'phiplay-pause';
   pausePanel.innerHTML = [
@@ -142,25 +124,11 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
     '</div>'
   ].join('');
 
-  const hint = document.createElement('div');
-  hint.className = 'phiplay-loading-hint';
-  hint.textContent = '正在加载谱面…';
-
-  // 暂停入口用核心画布左上角那个（游戏自己的 HUD），所以这里不再画第二个按钮，
-  // 只保留 Esc 快捷键；核心暂停后会通过 RPC 把状态推过来，我们负责弹出下面这块面板。
-  overlay.append(frame, hint, pausePanel);
+  overlay.append(frame, pausePanel);
   document.body.append(overlay);
-
-  const onKey = (event: KeyboardEvent): void => {
-    if (event.code !== 'Escape') return;
-    event.preventDefault();
-    if (overlay.classList.contains('is-paused')) resume(); else pause();
-  };
-  window.addEventListener('keydown', onKey);
 
   let disposed = false;
   let currentState = 'uncreated';
-  let slowTimer = 0;
 
   const pending = new Map<string, { resolve: (value: unknown) => void; reject: (reason: Error) => void }>();
   let readyResolve: (() => void) | null = null;
@@ -183,16 +151,32 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
     if (overlay.classList.contains('is-ready')) return;
     overlay.classList.remove('is-loading');
     overlay.classList.add('is-ready');
-    window.clearTimeout(slowTimer);
     options.onPlayable?.();
   };
 
   const setPaused = (paused: boolean): void => {
+    const wasPaused = overlay.classList.contains('is-paused');
     overlay.classList.toggle('is-paused', paused);
+    if (paused && !wasPaused) {
+      sfx.play('ui-pause', 0.48);
+    }
   };
 
   const pause = (): void => { setPaused(true); void request('pause').catch(() => {}); };
-  const resume = (): void => { setPaused(false); void request('resume').catch(() => {}); };
+  const resume = (): void => {
+    sfx.play('ui-click', 0.4);
+    setPaused(false);
+    void request('resume').catch(() => {});
+  };
+
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.code !== 'Escape') return;
+    if (!overlay.classList.contains('is-ready')) return;
+    event.preventDefault();
+    if (overlay.classList.contains('is-paused')) resume();
+    else pause();
+  };
+  window.addEventListener('keydown', onKey);
 
   const onMessage = (event: MessageEvent): void => {
     if (event.source !== frame.contentWindow) return;
@@ -217,7 +201,10 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
         const state = String(data.state ?? '');
         currentState = state;
         if (state === 'playing') revealFrame();
-        else if (state === 'paused') revealFrame(), setPaused(true);
+        else if (state === 'paused') {
+          revealFrame();
+          setPaused(true);
+        }
         break;
       }
       case 'paused':
@@ -243,35 +230,44 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
   window.addEventListener('message', onMessage);
 
   frame.addEventListener('load', () => {
-    // 先探测一次：引擎只在收到 probe 时回 ready，避免错过首帧事件
     frame.contentWindow?.postMessage({ namespace: NS, type: 'probe' }, origin);
   });
   const devEnv = (import.meta as unknown as { env?: { DEV?: boolean } }).env;
   const bust = devEnv?.DEV ? `&_=${Date.now()}` : '';
   frame.src = `${base}index.html?embedded=1&parentOrigin=${encodeURIComponent(origin)}${bust}`;
 
-  slowTimer = window.setTimeout(() => {
-    if (overlay.classList.contains('is-ready')) return;
-    hint.textContent = '仍在加载，请稍候…';
-  }, 9000);
+  const waitMinimumLoading = (): Promise<void> => {
+    const remain = minLoadingMs - (performance.now() - mountedAt);
+    if (remain <= 0) return Promise.resolve();
+    return new Promise(resolve => window.setTimeout(resolve, remain));
+  };
 
   void ready
-    .then(() => request('createArchive', { url: blobUrl, name: options.chart.fileName }))
+    .then(() => request('createArchive', { url: blobUrl, name: options.chart.fileName, diff: options.diff }))
     .then(() => applySettings())
-    .then(() => request('play'))
-    .catch((error: Error) => options.onError?.(error.message));
+    .then(() => waitMinimumLoading())
+    .then(() => {
+      if (disposed) return;
+      if (options.practice === true) {
+        revealFrame();
+        return request('practiceOpen');
+      }
+      return request('play');
+    })
+    .catch((error: Error) => {
+      if (!disposed) options.onError?.(error.message);
+    });
 
-  /** 材质包、模式、延时与音量：任何一项失败都不该挡住开局 */
   const applySettings = async (): Promise<void> => {
     const attempt = async (label: string, run: () => Promise<unknown>): Promise<void> => {
       try {
         await run();
       } catch (error) {
-        console.warn(`[phiplay] ${label}失败，继续开局：`, error);
+        console.warn(`[biligros] ${label}失败，继续开局：`, error);
       }
     };
-    // 显式声明自动/手动，避免继承核心上一次的玩法状态（用户反馈过「没开 autoplay 却自动打」）
     await attempt('设置玩法模式', () => request('setPlayMode', { manual: options.autoplay !== true }));
+    await attempt('设置镜像模式', () => request('setFlip', { axis: options.mirror === true ? 'X轴' : '无' }));
     if (options.resourcePack != null) {
       const bytes = options.resourcePack;
       await attempt('材质包应用', () => request('setResourcePack', { bytes }));
@@ -297,23 +293,20 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
     if (action === 'resume') {
       resume();
     } else if (action === 'quit') {
+      sfx.play('ui-pause-back', 0.45);
       void request('end').catch(() => {});
       destroy();
       options.onQuit?.();
     } else if (action === 'restart') {
+      sfx.play('ui-pause-back', 0.45);
       destroy();
       options.onRestart?.();
     }
   });
 
-  const finish = (): void => {
-    destroy();
-  };
-
   const destroy = (): void => {
     if (disposed) return;
     disposed = true;
-    window.clearTimeout(slowTimer);
     window.removeEventListener('message', onMessage);
     window.removeEventListener('keydown', onKey);
     for (const entry of pending.values()) entry.reject(new Error('播放已销毁'));

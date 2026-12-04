@@ -1,4 +1,4 @@
-/* UI 框架层的补充样式：只放「设计稿里没有、由框架动态生成」的元素 */
+/* UI 框架层的补充与对齐样式 */
 
 /* ------------------------------------------------------------------ 播放层 */
 
@@ -21,7 +21,6 @@
   transition: opacity 260ms ease;
 }
 
-/* 核心还没出画面时完全隐藏（保持设计稿的谱面加载页可见） */
 .phiplay-player-overlay.is-ready .phiplay-player-frame {
   opacity: 1;
 }
@@ -31,23 +30,7 @@
   pointer-events: none;
 }
 
-.phiplay-loading-hint {
-  position: absolute;
-  bottom: 42px;
-  left: 50%;
-  transform: translateX(-50%);
-  color: #d8d8dc;
-  font-size: 14px;
-  letter-spacing: 0.08em;
-  opacity: 0.75;
-  pointer-events: none;
-}
-
-.phiplay-player-overlay.is-ready .phiplay-loading-hint {
-  display: none;
-}
-
-/* 暂停：核心画面做模糊，UI 自己铺三个操作按钮 */
+/* 暂停：核心画面做模糊，UI 铺三个操作按钮 */
 .phiplay-player-overlay.is-paused .phiplay-player-frame {
   filter: blur(14px) brightness(0.62);
   transform: scale(1.02);
@@ -67,10 +50,13 @@
 }
 
 .phiplay-pause__band {
+  width: 100vw;
   display: flex;
-  gap: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(56px, 14vw, 168px);
   padding: 26px 46px;
-  background: rgba(10, 12, 16, 0.72);
+  background: rgba(10, 12, 16, 0.82);
   border-top: 1px solid rgba(255, 255, 255, 0.12);
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
@@ -85,7 +71,7 @@
   color: #ffffff;
   cursor: pointer;
   transition: transform 140ms ease, opacity 140ms ease;
-  opacity: 0.82;
+  opacity: 0.86;
 }
 
 .phiplay-pause__btn:hover {
@@ -98,19 +84,66 @@
   height: 44px;
 }
 
-/* 成绩图标 */
+/* ---------------------------------------------------------------- 成绩图标 */
+
 .grade-svg {
   max-height: 100%;
   max-width: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.45));
+  display: block;
+}
+
+/* AP/V/S 自带原版发光贴图，不再统一叠蓝色阴影以免把金色 AP 染蓝 */
+.grade-svg--a,
+.grade-svg--b,
+.grade-svg--c,
+.grade-svg--f {
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.45));
+}
+
+.song-row-grade {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.4vh;
+  height: 3.4vh;
+  margin-right: 0.85vw;
+}
+
+.song-row-grade .grade-svg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.score-bar-inner {
+  background: transparent !important;
+  align-items: center !important;
+}
+
+.score-val,
+.score-acc {
+  line-height: 1;
+}
+
+.score-acc {
+  transform: translateY(0.35vh);
+}
+
+.score-grade {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 4.4vh;
+  min-width: 3.2vh;
+  margin-left: 8px;
 }
 
 .score-grade .grade-svg,
-#cur-grade .grade-svg,
-.res-grade .grade-svg {
+#cur-grade .grade-svg {
   height: 100%;
   width: auto;
+  object-fit: contain;
 }
 
 /* ------------------------------------------------------------------ 字体 */
@@ -130,47 +163,70 @@ textarea,
   font-family: 'Phigros UI', var(--font-main, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif);
 }
 
-/* ------------------------------------------------- 玩家信息卡：先不显示头衔 */
+/* ------------------------------- 右上角玩家信息卡：对齐原版 p6（RKS 位于头像右下侧） */
 
+#user-profile-card {
+  height: 7.4vh !important;
+}
+
+/* 课题徽章暂不显示，保留右侧黑底统计列承载右下角白色斜切 RKS 条 */
 .up-challenge-wrap,
 #up-challenge {
   display: none !important;
 }
 
-/* 头衔隐藏后统计列只剩空壳，整列一起收掉（rks 已经挪到头像下方） */
 .up-stats-col {
-  display: none !important;
+  display: flex !important;
+  width: 10.8vh !important;
+  height: 7.4vh !important;
+  flex-direction: column !important;
+  justify-content: flex-end !important;
+  align-items: flex-end !important;
+  padding: 0.6vh 0.7vh 0.55vh 0 !important;
 }
 
-/* rks 白条：贴着头像正下方、与头像同宽（原来是撑到右侧统计列里的）
-   父级 .up-bar 有 skewX，白条保持同样的倾斜与头像框一致，只有数字需要反斜 */
 .up-rks-bar {
-  width: 100% !important;
-  margin-left: 0 !important;
-  height: 3.0vh !important;
-  padding: 0 !important;
+  position: relative !important;
+  width: calc(100% + 3.2vh) !important;
+  margin-left: -3.2vh !important;
+  height: 2.85vh !important;
+  background: #fcfcfc !important;
+  color: #141414 !important;
+  display: flex !important;
+  align-items: center !important;
   justify-content: center !important;
+  padding-left: 2.6vh !important;
+  padding-right: 0.5vh !important;
+  box-shadow: inset 2.2vh 0 1.4vh -1.0vh rgba(0, 0, 0, 0.36) !important;
 }
 
-/* 选曲列表的整块背影：曾经试过 0.2，太透看不清内容，回到设计稿的 0.42 */
+/* --------------------------- 选曲界面透明度对齐 p3 与美术资源 SVG（0.41 / 0.22） */
+
 .song-left-backdrop {
+  background: rgba(0, 0, 0, 0.22) !important;
+  box-shadow: 0 0 28px rgba(0, 0, 0, 0.16) !important;
+}
+
+.song-toolbar {
+  background: rgba(0, 0, 0, 0.41) !important;
+  box-shadow: 0 0 0 0.7vh rgba(0, 0, 0, 0.12), 0 6px 20px rgba(0, 0, 0, 0.26) !important;
+}
+
+.focus-dark-bg {
   background: rgba(0, 0, 0, 0.42) !important;
-  box-shadow: 0 0 32px rgba(0, 0, 0, 0.18) !important;
+  box-shadow: 0 0 0 0.75vh rgba(0, 0, 0, 0.12), 0 8px 24px rgba(0, 0, 0, 0.28) !important;
 }
 
-/* 分数底下那张卡片：设计稿 0.58 */
-.score-bar,
-.score-bar-inner {
-  background: rgba(0, 0, 0, 0.58) !important;
+.score-bar {
+  background: rgba(0, 0, 0, 0.42) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.26) !important;
 }
 
-/* 下面那排操作按钮：设计稿 0.54 */
 .mod-tab {
-  background: rgba(0, 0, 0, 0.54) !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
+  background: rgba(0, 0, 0, 0.26) !important;
+  border-color: rgba(255, 255, 255, 0.06) !important;
 }
 
-/* 选中态反色：白底黑字 */
 .mod-tab.active {
   background: #f2f3f5 !important;
   color: #0b0d11 !important;
@@ -183,48 +239,30 @@ textarea,
   stroke: #0b0d11 !important;
 }
 
-.btn-toggle.is-active,
-.chip.is-active,
-.song-mod-btn.is-active,
-.mirror-btn.is-active,
-.autoplay-btn.is-active,
-.practice-btn.is-active,
-#btn-mirror.is-active,
-#btn-autoplay.is-active,
-#btn-practice.is-active {
-  background: #f2f3f5 !important;
-  color: #101216 !important;
-  border-color: #f2f3f5 !important;
-}
+/* ---------------------------------------------------- 结算页排版（对齐原版 p9） */
 
-.btn-toggle.is-active *,
-.song-mod-btn.is-active *,
-#btn-mirror.is-active *,
-#btn-autoplay.is-active *,
-#btn-practice.is-active * {
-  color: #101216 !important;
-  fill: #101216 !important;
+.res-card-1 .res-score-block {
+  margin-top: 3.0vh;
+  gap: 0.6vh;
 }
-
-/* ------------------------------------------------------------ 结算页排版 */
 
 .res-score-num,
 .result-score,
 #res-score {
-  font-size: clamp(40px, 5.4vw, 84px) !important;
-  line-height: 1;
-  letter-spacing: 0.02em;
+  font-size: 5.2vh !important;
+  line-height: 1.05;
+  letter-spacing: 0.04em;
 }
 
-.res-grade,
-#res-grade {
-  font-size: clamp(64px, 9vw, 140px) !important;
-  line-height: 1;
+.res-new-best {
+  font-size: 1.48vh !important;
+  letter-spacing: 0.04em;
 }
 
-/* 结算卡片本来就往右出血 18px（设计稿的斜切效果），成绩图标不能再贴边，否则 V/AP 会被切掉一角 */
 #res-grade-stamp {
-  margin-right: 3vh;
+  width: 17.5vh !important;
+  height: 17.5vh !important;
+  margin-right: 2.2vh;
 }
 
 /* --------------------------------------------------------- 背景视差（y 轴） */
@@ -237,7 +275,6 @@ textarea,
   will-change: transform;
 }
 
-/* 播放层底图：和谱面加载页的 #cl-curtain 用同一套模糊/亮度参数 */
 .phiplay-player-cover {
   position: absolute;
   inset: 0;
@@ -248,109 +285,90 @@ textarea,
   pointer-events: none;
 }
 
-.phiplay-player-overlay.is-ready .phiplay-player-cover { opacity: 0; transition: opacity 420ms ease; }
-
-/* 暂停键用的是核心画布自己画的 HUD（玩家要求「用 phiplay 的」），
-   宿主页不再叠一个按钮，这里保留的样式只为兼容旧类名，实际不渲染。 */
-
-/* ------------------------------------------- 设置页打击测试区（复用设计稿结构） */
-
-/* 掉落动画由 JS 每帧写 transform，这里必须关掉设计稿那条 90ms 的 transition，
-   否则音符会「追着」目标位置走。打击反馈改用独立的 scale 属性，两者不打架。 */
-.set-note-preview.is-falling {
-  transition: none !important;
-  will-change: transform, opacity;
+.phiplay-player-overlay.is-ready .phiplay-player-cover {
+  opacity: 0;
+  transition: opacity 420ms ease;
 }
 
-/* 打击反馈用独立的 scale 属性（不是 transform，避免和 JS 每帧写的 translateY 打架）。
-   缩放原点放在底边，音符变大时是往上弹，不会扎进判定线下面。 */
-.set-note-preview.hit {
-  transform-origin: 50% 100%;
-  scale: 1.16;
-  transition: scale 90ms ease;
+/* -------------------------------------- 设置页「游玩」右侧原版画布校准区 */
+
+#set-hit-test-area {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  padding: 0 !important;
+  pointer-events: none !important;
+  z-index: 63 !important;
 }
 
-.set-hit-stats {
-  position: absolute;
-  left: 50%;
-  top: 3.2vh;
-  transform: translateX(-50%) skewX(var(--unslant));
-  display: flex;
-  align-items: center;
-  gap: 1.1vh;
-  padding: 0.7vh 1.2vh;
-  background: rgba(0, 0, 0, 0.42);
-  border-radius: 0.8vh;
-  z-index: 6;
+.set-calib-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
-.set-hit-stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  line-height: 1.15;
-  min-width: 5.2vh;
+/* -------------------------------------- 设置页「MOD」斜切卡片阶梯对齐（修复 p7） */
+
+/* 每张卡高 8.6vh + 间距 2.4vh = 11.0vh，沿 -14° 斜线每行递减 11.0 * tan(14°) ≈ 2.74vh */
+.set-mod-wrap .set-mod-card:nth-child(1) { margin-left: 4.11vh; }
+.set-mod-wrap .set-mod-card:nth-child(2) { margin-left: 1.37vh; }
+.set-mod-wrap .set-mod-card:nth-child(3) { margin-left: -1.37vh; }
+.set-mod-wrap .set-mod-card:nth-child(4) { margin-left: -4.11vh; }
+
+/* 父级 .set-mod-card 已经带 skewX(-14deg)，内部开关不能二次叠加斜切 */
+.set-mod-card .set-switch {
+  transform: none !important;
 }
 
-.set-hit-stat span {
-  font-size: 1.05vh;
-  color: rgba(255, 255, 255, 0.6);
-  letter-spacing: 0.04em;
-}
-
-.set-hit-stat b {
-  font-size: 1.55vh;
-  font-weight: 600;
-  color: #fff;
-}
-
-.set-hit-btn {
-  height: 2.6vh;
-  padding: 0 1.1vh;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 0.5vh;
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.86);
-  font-family: inherit;
-  font-size: 1.2vh;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease;
-}
-
-.set-hit-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.5);
-}
-
-.set-hit-btn:active {
-  background: rgba(255, 255, 255, 0.24);
-}
-
-/* MOD 页的自定义材质包卡片：右边两个动作按钮要反斜回去 */
+/* 自定义材质包按钮保持与卡片一致的 -14° 斜切平行四边形，仅文字反斜摆正 */
 .set-mod-card--pack .set-pack-actions {
   display: flex;
   align-items: center;
-  gap: 0.9vh;
+  gap: 1.1vh;
+}
+
+.set-pack-btn {
+  height: 3.4vh;
+  padding: 0 2.0vh;
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 1.55vh;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.set-pack-btn span {
+  display: inline-block;
   transform: skewX(var(--unslant));
 }
 
-.set-mod-card--pack .set-hit-btn {
-  height: 3.2vh;
-  padding: 0 1.6vh;
-  font-size: 1.5vh;
+.set-pack-btn:hover {
+  background: #ffffff;
+  color: #0b0d11;
+  border-color: #ffffff;
 }
 
 #pack-status {
-  max-width: 34vh;
+  max-width: 42vh;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* ------------------------------------ 谱面加载 → 演奏的无缝衔接（只滑文字，不滑背景） */
+/* ------------------------------------ 谱面加载 → 演奏的无缝衔接 */
 
-/* 文字/卡片照旧往右滑走 */
+#chart-loading.to-play {
+  pointer-events: none !important;
+}
+
 #chart-loading.to-play #cl-kept-highlight,
 #chart-loading.to-play #cl-kept-cover,
 #chart-loading.to-play #cl-credits,
@@ -360,8 +378,7 @@ textarea,
   transition: transform 950ms var(--ease-in-quart, cubic-bezier(0.5, 0, 0.75, 0));
 }
 
-/* 曲绘背景留在原地淡出，接到播放层那张同款曲绘上 */
 #chart-loading.to-play #cl-curtain {
-  opacity: 0;
-  transition: opacity 760ms ease;
+  opacity: 0 !important;
+  transition: opacity 760ms ease !important;
 }

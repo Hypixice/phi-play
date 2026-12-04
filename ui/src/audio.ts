@@ -1,24 +1,49 @@
 /**
- * UI 层的音频调度：章节 BGM、选曲预览、按钮音效、延迟校准节拍。
+ * UI 层的音频调度：标题 BGM、章节 BGM、选曲交叉淡入预览、结算 BGM、按钮音效。
  *
  * 约定：
- *  - 全部走 HTMLAudioElement，不碰核心引擎的音频管线（那是 iframe 里的另一套）；
+ *  - BGM / 预览走 HTMLAudioElement（长音频流式解码），界面短音效优先走 WebAudio AudioBuffer（零延迟、多声部不吞音）；
  *  - 静态音频优先从本地缓存（assets.ts 的 CacheStorage）取 blob URL；
- *  - 浏览器要求用户手势后才能播放，所以对外暴露 `unlock()`，在第一次点击时调用；
- *  - 页面切换统一走 `bus`：进入选曲 = 章节 BGM 淡出 + 预览淡入，进入演奏/结算 = 全部淡出。
+ *  - 浏览器要求用户手势后才能播放，对外暴露 `sfx.unlock()`，在第一次交互时解锁并恢复 AudioContext；
+ *  - 标题页 `TouchToStart0`（61s）与结算页 `结算`（27s）都是长 BGM，统一纳入 `enterView` / `silenceUi` 管理，绝不遗留到下一界面。
  */
 import JSZip from 'jszip';
 import { assetUrl, audioUrl } from './assets';
 import type { StoredChart } from './storage';
 
 const FADE_MS = 420;
+const LOOP_CROSSFADE_MS = 1250;
+const LOOP_CROSSFADE_SEC = LOOP_CROSSFADE_MS / 1000;
 
-function fade(audio: HTMLAudioElement, from: number, to: number, ms = FADE_MS): Promise<void> {
+let sharedCtx: AudioContext | null = null;
+let masterMusicScale = 1;
+
+export function getUiAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (Ctor == null) return null;
+  if (sharedCtx == null) {
+    try {
+      sharedCtx = new Ctor();
+    } catch {
+      sharedCtx = null;
+    }
+  }
+  return sharedCtx;
+}
+
+function fade(audio: HTMLAudioElement, from: number, to: number, ms = FADE_MS, shouldAbort?: () => boolean): Promise<void> {
   return new Promise(resolve => {
     const start = performance.now();
+    const clamp = (v: number): number => Math.min(1, Math.max(0, v));
+    audio.volume = clamp(from);
     const step = (now: number): void => {
-      const t = Math.min(1, (now - start) / ms);
-      audio.volume = from + (to - from) * t;
+      if (shouldAbort?.() === true) {
+        resolve();
+        return;
+      }
+      const t = Math.min(1, (now - start) / Math.max(1, ms));
+      audio.volume = clamp(from + (to - from) * t);
       if (t < 1) {
         requestAnimationFrame(step);
       } else {
@@ -30,32 +55,105 @@ function fade(audio: HTMLAudioElement, from: number, to: number, ms = FADE_MS): 
 }
 
 class SfxPool {
-  private cache = new Map<string, HTMLAudioElement>();
+  private buffers = new Map<string, AudioBuffer>();
+  private loading = new Map<string, Promise<AudioBuffer | null>>();
+  private fallback = new Map<string, HTMLAudioElement>();
+  private lastPlayedAt = new Map<string, number>();
   private unlocked = false;
 
   unlock(): void {
     this.unlocked = true;
+    const ctx = getUiAudioContext();
+    if (ctx != null && ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
   }
 
   get isUnlocked(): boolean {
     return this.unlocked;
   }
 
-  /** 预取一批音效的对象 URL，避免首次点击时才去读缓存 */
+  /** 预取并解码一批音效，确保首次点击/切歌零延迟 */
   async warm(names: readonly string[]): Promise<void> {
-    await Promise.all(names.map(name => assetUrl(audioUrl(name))));
+    await Promise.all(names.map(name => this.loadBuffer(name)));
   }
 
-  play(name: string, volume = 0.5): void {
-    if (!this.unlocked) return;
-    void (async () => {
+  private loadBuffer(name: string): Promise<AudioBuffer | null> {
+    const hit = this.buffers.get(name);
+    if (hit != null) return Promise.resolve(hit);
+    const running = this.loading.get(name);
+    if (running != null) return running;
+    const task = (async (): Promise<AudioBuffer | null> => {
       try {
         const src = await assetUrl(audioUrl(name));
-        const audio = this.cache.get(name) ?? new Audio(src);
-        audio.volume = volume;
+        const ctx = getUiAudioContext();
+        if (ctx == null) return null;
+        const res = await fetch(src);
+        if (!res.ok) return null;
+        const arr = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(arr.slice(0));
+        this.buffers.set(name, decoded);
+        return decoded;
+      } catch {
+        return null;
+      } finally {
+        this.loading.delete(name);
+      }
+    })();
+    this.loading.set(name, task);
+    return task;
+  }
+
+  play(name: string, volume = 0.5, minIntervalMs = 0): void {
+    if (!this.unlocked) return;
+    const now = performance.now();
+    if (minIntervalMs > 0) {
+      const prev = this.lastPlayedAt.get(name) ?? -Infinity;
+      if (now - prev < minIntervalMs) return;
+    }
+    this.lastPlayedAt.set(name, now);
+
+    const ctx = getUiAudioContext();
+    const buf = this.buffers.get(name);
+    if (ctx != null && buf != null) {
+      try {
+        if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        source.buffer = buf;
+        gain.gain.value = Math.min(1, Math.max(0, volume));
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        source.start(0);
+        return;
+      } catch {
+        // 退回 HTMLAudioElement
+      }
+    }
+
+    void (async () => {
+      const loaded = await this.loadBuffer(name);
+      const actx = getUiAudioContext();
+      if (actx != null && loaded != null) {
+        try {
+          if (actx.state === 'suspended') await actx.resume().catch(() => {});
+          const source = actx.createBufferSource();
+          const gain = actx.createGain();
+          source.buffer = loaded;
+          gain.gain.value = Math.min(1, Math.max(0, volume));
+          source.connect(gain);
+          gain.connect(actx.destination);
+          source.start(0);
+          return;
+        } catch { /* fallback below */ }
+      }
+      try {
+        const src = await assetUrl(audioUrl(name));
+        const audio = this.fallback.get(name) ?? new Audio(src);
+        audio.volume = Math.min(1, Math.max(0, volume));
         audio.currentTime = 0;
-        this.cache.set(name, audio);
-        await audio.play().catch(() => { /* 自动播放被拦时静默 */ });
+        this.fallback.set(name, audio);
+        await audio.play().catch(() => {});
       } catch { /* 忽略 */ }
     })();
   }
@@ -63,150 +161,289 @@ class SfxPool {
 
 export const sfx = new SfxPool();
 
-/** 循环播放一条 BGM（章节选择等），带淡入淡出 */
+/** 循环播放一条 BGM（标题、章节选择、结算等），带淡入淡出与防串音 token */
 export class LoopedBgm {
   private audio: HTMLAudioElement | null = null;
   private name: string | null = null;
-  private volume = 0.45;
-  private fading = false;
+  private baseVolume: number;
+  private token = 0;
 
-  async play(name = 'chapter'): Promise<void> {
+  constructor(defaultVolume = 0.45) {
+    this.baseVolume = defaultVolume;
+  }
+
+  private get targetVolume(): number {
+    return Math.min(1, Math.max(0, this.baseVolume * masterMusicScale));
+  }
+
+  async play(name: string, loop = true): Promise<void> {
     if (this.audio != null && this.name === name) {
+      this.audio.volume = this.targetVolume;
       if (this.audio.paused) void this.audio.play().catch(() => {});
       return;
     }
     await this.stop();
+    const myToken = ++this.token;
     this.name = name;
     try {
       const src = await assetUrl(audioUrl(name));
+      if (myToken !== this.token) return;
       const audio = new Audio(src);
-      audio.loop = true;
+      audio.loop = loop;
       audio.volume = 0;
       this.audio = audio;
-      await audio.play().catch(() => { /* 手势前静默失败 */ });
-      if (!this.fading) void fade(audio, 0, this.volume);
+      await audio.play().catch(() => {});
+      if (myToken !== this.token || this.audio !== audio) {
+        audio.pause();
+        return;
+      }
+      await fade(audio, 0, this.targetVolume, FADE_MS, () => myToken !== this.token || this.audio !== audio);
     } catch {
-      this.audio = null;
+      if (myToken === this.token) {
+        this.audio = null;
+        this.name = null;
+      }
     }
   }
 
-  async stop(): Promise<void> {
+  async stop(fadeMs = 260): Promise<void> {
+    this.token += 1;
     const audio = this.audio;
     this.audio = null;
     this.name = null;
     if (audio == null) return;
-    this.fading = true;
     try {
-      await fade(audio, audio.volume, 0, 260);
+      if (!audio.paused && fadeMs > 0) {
+        await fade(audio, audio.volume, 0, fadeMs);
+      }
     } finally {
-      this.fading = false;
       audio.pause();
       audio.currentTime = 0;
     }
   }
 
-  setVolume(value: number): void {
-    this.volume = Math.min(1, Math.max(0, value));
-    if (this.audio != null && !this.fading) this.audio.volume = this.volume;
+  syncMasterVolume(): void {
+    if (this.audio != null) {
+      this.audio.volume = this.targetVolume;
+    }
   }
 }
 
-export const chapterBgm = new LoopedBgm();
+export const titleBgm = new LoopedBgm(0.5);
+export const chapterBgm = new LoopedBgm(0.45);
+export const resultBgm = new LoopedBgm(0.48);
 
-/** 选曲预览：从压缩包抽音频，循环播放 previewStart 起的一段，切歌交叉淡入淡出 */
+/** 选曲预览：从压缩包抽音频，支持切歌交叉淡入淡出 + 单曲循环尾部交叉淡入淡出 */
 export class SongPreview {
-  private audio: HTMLAudioElement | null = null;
-  private objectUrl: string | null = null;
+  private current: HTMLAudioElement | null = null;
+  private activeAudios = new Set<HTMLAudioElement>();
+  private currentUrl: string | null = null;
+  private currentChartId: string | null = null;
   private token = 0;
-  private volume = 0.5;
+  private baseVolume = 0.52;
   private loopTimer = 0;
+  private crossfading = false;
   private window: { start: number; end: number } | null = null;
+
+  private get targetVolume(): number {
+    return Math.min(1, Math.max(0, this.baseVolume * masterMusicScale));
+  }
 
   async play(chart: StoredChart | undefined): Promise<void> {
     if (chart == null) {
       await this.stop();
       return;
     }
-    const current = ++this.token;
+    if (this.current != null && this.currentChartId === chart.id && !this.current.paused) {
+      this.current.volume = this.targetVolume;
+      return;
+    }
+
+    const myToken = ++this.token;
+    window.clearInterval(this.loopTimer);
+    this.loopTimer = 0;
+    this.crossfading = false;
+
     let url: string | null = null;
     try {
       url = await this.extractAudio(chart);
     } catch {
       url = null;
     }
-    if (current !== this.token) {
+    if (myToken !== this.token) {
       if (url != null) URL.revokeObjectURL(url);
       return;
     }
-    const previous = this.audio;
-    const previousUrl = this.objectUrl;
-    this.audio = null;
-    this.objectUrl = url;
 
-    if (previous != null) {
-      void fade(previous, previous.volume, 0, 300).then(() => {
-        previous.pause();
-        if (previousUrl != null) URL.revokeObjectURL(previousUrl);
-      });
-    }
+    // 把旧曲的所有音频实例平滑淡出并回收旧 URL
+    this.fadeOutPrevious(320);
+    this.currentUrl = url;
+    this.currentChartId = chart.id;
     if (url == null) return;
 
-    const audio = new Audio(url);
-    audio.volume = 0;
-    this.audio = audio;
-    const start = this.previewStart(chart, audio);
-    audio.currentTime = start;
-    await audio.play().catch(() => { /* 手势前静默失败 */ });
-    void fade(audio, 0, this.volume);
+    const audio = await this.prepareAudio(url);
+    if (myToken !== this.token) {
+      audio.pause();
+      this.revokeLater(url, 100);
+      return;
+    }
 
-    // 预览循环：播到 previewEnd（或 +18s）就回到起点，模拟 Phigros 的选曲循环
-    const end = chart.previewEnd != null && Number.isFinite(chart.previewEnd) && chart.previewEnd > start
-      ? Math.min(chart.previewEnd, start + 30)
-      : start + 18;
+    const { start, end } = this.computeWindow(chart, audio);
     this.window = { start, end };
+    this.current = audio;
+    this.activeAudios.add(audio);
+
+    audio.volume = 0;
+    try {
+      audio.currentTime = start;
+    } catch { /* ignore */ }
+    await audio.play().catch(() => {});
+    if (myToken !== this.token || this.current !== audio) {
+      this.retireAudio(audio, 0);
+      return;
+    }
+    void fade(audio, 0, this.targetVolume, FADE_MS, () => myToken !== this.token || this.current !== audio);
+
+    // 轮询检测循环尾端，提前 LOOP_CROSSFADE_SEC 拉起下一轮实例做交叉淡入淡出
     this.loopTimer = window.setInterval(() => {
-      if (this.audio !== audio || this.window == null) return;
-      if (audio.currentTime >= this.window.end) audio.currentTime = this.window.start;
-    }, 250);
+      if (myToken !== this.token || this.current == null || this.window == null || this.currentUrl == null) return;
+      if (this.crossfading) return;
+      const active = this.current;
+      const triggerAt = Math.max(this.window.start + 1.5, this.window.end - LOOP_CROSSFADE_SEC);
+      if (active.currentTime >= triggerAt || active.ended) {
+        void this.crossfadeLoop(myToken, this.currentUrl, this.window.start);
+      }
+    }, 80);
   }
 
-  async stop(): Promise<void> {
+  private async crossfadeLoop(myToken: number, url: string, start: number): Promise<void> {
+    if (this.crossfading || myToken !== this.token) return;
+    this.crossfading = true;
+    const outgoing = this.current;
+    try {
+      const incoming = await this.prepareAudio(url);
+      if (myToken !== this.token) {
+        incoming.pause();
+        return;
+      }
+      incoming.volume = 0;
+      try {
+        incoming.currentTime = start;
+      } catch { /* ignore */ }
+      this.activeAudios.add(incoming);
+      this.current = incoming;
+      await incoming.play().catch(() => {});
+      if (myToken !== this.token) {
+        this.retireAudio(incoming, 0);
+        return;
+      }
+      const fadeInTask = fade(
+        incoming,
+        0,
+        this.targetVolume,
+        LOOP_CROSSFADE_MS,
+        () => myToken !== this.token || this.current !== incoming
+      );
+      const fadeOutTask = outgoing != null
+        ? this.retireAudio(outgoing, LOOP_CROSSFADE_MS)
+        : Promise.resolve();
+      await Promise.all([fadeInTask, fadeOutTask]);
+    } finally {
+      if (myToken === this.token) {
+        this.crossfading = false;
+      }
+    }
+  }
+
+  private prepareAudio(url: string): Promise<HTMLAudioElement> {
+    return new Promise(resolve => {
+      const audio = new Audio(url);
+      audio.preload = 'auto';
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        resolve(audio);
+        return;
+      }
+      let settled = false;
+      const done = (): void => {
+        if (settled) return;
+        settled = true;
+        audio.removeEventListener('loadedmetadata', done);
+        audio.removeEventListener('error', done);
+        resolve(audio);
+      };
+      audio.addEventListener('loadedmetadata', done, { once: true });
+      audio.addEventListener('error', done, { once: true });
+      window.setTimeout(done, 450);
+    });
+  }
+
+  private computeWindow(chart: StoredChart, audio: HTMLAudioElement): { start: number; end: number } {
+    const duration = Number.isFinite(audio.duration) && audio.duration > 2 ? audio.duration : 120;
+    let start = chart.previewStart != null && Number.isFinite(chart.previewStart) && chart.previewStart >= 0
+      ? Math.min(chart.previewStart, Math.max(0, duration - 5))
+      : Math.max(0, Math.min(duration * 0.3, Math.max(0, duration - 18)));
+    let end = chart.previewEnd != null && Number.isFinite(chart.previewEnd) && chart.previewEnd > start + 3
+      ? Math.min(chart.previewEnd, start + 30)
+      : start + 18;
+    end = Math.min(end, Math.max(start + 3, duration - 0.15));
+    if (end - start < 3) {
+      start = 0;
+      end = Math.max(3, duration - 0.15);
+    }
+    return { start, end };
+  }
+
+  private fadeOutPrevious(ms: number): void {
+    const oldUrl = this.currentUrl;
+    this.currentUrl = null;
+    this.current = null;
+    this.window = null;
+    const list = Array.from(this.activeAudios);
+    this.activeAudios.clear();
+    void Promise.all(list.map(a => this.retireAudio(a, ms))).then(() => {
+      if (oldUrl != null) URL.revokeObjectURL(oldUrl);
+    });
+  }
+
+  private async retireAudio(audio: HTMLAudioElement, ms: number): Promise<void> {
+    this.activeAudios.delete(audio);
+    try {
+      if (!audio.paused && ms > 0) {
+        await fade(audio, audio.volume, 0, ms);
+      }
+    } finally {
+      audio.pause();
+    }
+  }
+
+  private revokeLater(url: string, ms: number): void {
+    window.setTimeout(() => URL.revokeObjectURL(url), ms);
+  }
+
+  async stop(fadeMs = 240): Promise<void> {
     this.token += 1;
     window.clearInterval(this.loopTimer);
     this.loopTimer = 0;
+    this.crossfading = false;
+    this.currentChartId = null;
+    const oldUrl = this.currentUrl;
+    this.currentUrl = null;
+    this.current = null;
     this.window = null;
-    const audio = this.audio;
-    const url = this.objectUrl;
-    this.audio = null;
-    this.objectUrl = null;
-    if (audio == null) {
-      if (url != null) URL.revokeObjectURL(url);
-      return;
-    }
-    try {
-      await fade(audio, audio.volume, 0, 220);
-    } finally {
-      audio.pause();
-      if (url != null) URL.revokeObjectURL(url);
-    }
+    const list = Array.from(this.activeAudios);
+    this.activeAudios.clear();
+    await Promise.all(list.map(a => this.retireAudio(a, fadeMs)));
+    if (oldUrl != null) URL.revokeObjectURL(oldUrl);
   }
 
   get isPlaying(): boolean {
-    return this.audio != null;
+    return this.current != null && !this.current.paused;
   }
 
-  setVolume(value: number): void {
-    this.volume = Math.min(1, Math.max(0, value));
-    if (this.audio != null) this.audio.volume = this.volume;
-  }
-
-  private previewStart(chart: StoredChart, audio: HTMLAudioElement): number {
-    const duration = Number.isFinite(audio.duration) ? audio.duration : 120;
-    if (chart.previewStart != null && Number.isFinite(chart.previewStart) && chart.previewStart > 0) {
-      return Math.min(chart.previewStart, Math.max(0, duration - 2));
+  syncMasterVolume(): void {
+    if (this.current != null && !this.crossfading) {
+      this.current.volume = this.targetVolume;
     }
-    // 没给预览点就取中段前一点（避开前奏）
-    return Math.max(0, duration * 0.35);
   }
 
   private async extractAudio(chart: StoredChart): Promise<string | null> {
@@ -225,20 +462,54 @@ export class SongPreview {
 
 export const songPreview = new SongPreview();
 
-/** 页面切换时统一调用：`song` 页＝章节 BGM 淡出、预览淡入；其它页＝预览淡出 */
-export async function enterView(name: string, chart: StoredChart | undefined): Promise<void> {
+/** 更新全局音乐音量倍率（0 ~ 1），实时同步给所有界面 BGM 与选曲预览 */
+export function setMasterMusicVolume(ratio: number): void {
+  masterMusicScale = Math.min(1, Math.max(0, Number.isFinite(ratio) ? ratio : 1));
+  titleBgm.syncMasterVolume();
+  chapterBgm.syncMasterVolume();
+  resultBgm.syncMasterVolume();
+  songPreview.syncMasterVolume();
+}
+
+/** 页面切换时统一调用：保证同一时刻只有当前视图对应的那条 BGM/预览在响 */
+export async function enterView(name: string, chart?: StoredChart): Promise<void> {
+  if (name === 'title') {
+    void songPreview.stop();
+    void chapterBgm.stop();
+    void resultBgm.stop();
+    if (sfx.isUnlocked) await titleBgm.play('ui-touch-start', true);
+    return;
+  }
   if (name === 'song') {
-    await chapterBgm.stop();
+    void titleBgm.stop();
+    void chapterBgm.stop();
+    void resultBgm.stop();
     await songPreview.play(chart);
     return;
   }
-  await songPreview.stop();
-  if (name === 'chapter' && sfx.isUnlocked) await chapterBgm.play('chapter');
-  else await chapterBgm.stop();
+  if (name === 'chapter') {
+    void titleBgm.stop();
+    void resultBgm.stop();
+    await songPreview.stop();
+    if (sfx.isUnlocked) await chapterBgm.play('chapter', true);
+    return;
+  }
+  if (name === 'result') {
+    void titleBgm.stop();
+    void chapterBgm.stop();
+    await songPreview.stop();
+    if (sfx.isUnlocked) await resultBgm.play('ui-result', true);
+    return;
+  }
+  await silenceUi();
 }
 
-/** 进入演奏/结算：把所有 UI 音频停掉 */
+/** 进入过渡/设置/演奏：把所有界面 BGM 与预览曲全部停掉 */
 export async function silenceUi(): Promise<void> {
-  await songPreview.stop();
-  await chapterBgm.stop();
+  await Promise.all([
+    titleBgm.stop(220),
+    chapterBgm.stop(220),
+    resultBgm.stop(220),
+    songPreview.stop(220)
+  ]);
 }

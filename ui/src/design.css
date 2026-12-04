@@ -672,16 +672,17 @@
 
     .chapter-strip-title {
       position: absolute;
-      left: 50%;
-      bottom: 20%;
-      transform: skewX(var(--unslant)) translate(-50%, 0) rotate(-76deg);
-      transform-origin: center center;
-      font-size: 3.1vh;
+      left: calc(100% - 1.3vh);
+      bottom: 2.4vh;
+      transform: skewX(var(--unslant)) rotate(-76deg);
+      transform-origin: left bottom;
+      font-size: 4.2vh;
       font-weight: 400;
-      letter-spacing: 0.08em;
-      color: rgba(255, 255, 255, 0.62);
+      line-height: 1.08;
+      letter-spacing: 0.06em;
+      color: rgba(255, 255, 255, 0.78);
       white-space: nowrap;
-      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.62);
       pointer-events: none;
       transition: opacity 220ms ease;
     }
@@ -1608,22 +1609,23 @@
       width: 100%;
       display: flex;
       flex-direction: column;
-      gap: 4.5vh;
+      gap: 3.3vh;
     }
 
     .set-item {
       display: flex;
       flex-direction: column;
-      gap: 1.25vh;
+      gap: 1.15vh;
       width: 31vw;
     }
 
     /* 沿 -14° 斜边增加每行递增斜度偏移 */
-    .set-slant-step-0 { margin-left: 5.2vw; }
-    .set-slant-step-1 { margin-left: 3.9vw; }
-    .set-slant-step-2 { margin-left: 2.6vw; }
-    .set-slant-step-3 { margin-left: 1.3vw; }
-    .set-slant-step-4 { margin-left: 0vw; }
+    .set-slant-step-0 { margin-left: 6.0vw; }
+    .set-slant-step-1 { margin-left: 4.8vw; }
+    .set-slant-step-2 { margin-left: 3.6vw; }
+    .set-slant-step-3 { margin-left: 2.4vw; }
+    .set-slant-step-4 { margin-left: 1.2vw; }
+    .set-slant-step-5 { margin-left: 0vw; }
 
     .set-item-head {
       display: flex;
@@ -2241,11 +2243,11 @@
     .loading-air { background: transparent; color: #ffffff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65); }
     .loading-full { background: #ffffff; color: #000000; clip-path: inset(0 100% 0 0); }
 
-    /* LOADING B: 谱面加载过渡 */
+    /* LOADING B: 谱面加载过渡（位于播放容器上方，加载完毕再右滑淡出） */
     #chart-loading {
       position: fixed;
       inset: 0;
-      z-index: 850;
+      z-index: 9200;
       pointer-events: none;
       visibility: hidden;
     }

@@ -34,7 +34,7 @@ import { createPracticeTrack, formatPracticeTime } from '@/practice-ui';
 import { loadAsync } from 'jszip';
 import('./utils/reader-');
 window.parent.postMessage({ namespace: 'twphigros', type: 'event', event: 'hostModuleStart' }, '*');
-const meta = ['PhiPlay', version.split('.'), pubdate, lastupdate] as typeof self._i;
+const meta = ['biligros', version.split('.'), pubdate, lastupdate] as typeof self._i;
 self._i = meta;
 // 版本指纹同样暴露到 window，方便从控制台或自动化脚本确认加载的是哪次构建。
 (self as unknown as { __twphigrosBuild?: { stamp: string; hash: string } }).__twphigrosBuild = { stamp: BUILD_STAMP, hash: BUILD_HASH };
@@ -284,7 +284,12 @@ const chartLineDataList: ChartLineData[] = []; // line.csv
 const chartInfoDataList: ChartInfoData[] = []; // info.csv
 /** RPE info.yml 的 lineLength（line.png 判定线基准长度）；Phigros 默认 6.0，由 adjustInfo 从谱面信息里取 */
 let chartLineLength = 6;
-selectNoteScale.addEventListener('change', evt => app.setNoteScale(Number((evt.target as HTMLSelectElement).value)));
+/** selectNoteScale / info.csv 的 NoteScale 以 1.0 为默认倍率，而 core.setNoteScale 以 0.1 为基准比例 */
+const normalizeNoteScaleInput = (raw: number): number => (Number.isFinite(raw) && raw > 0 ? (raw > 0.35 ? raw * 0.1 : raw) : 0.1);
+let rpcNoteScaleExplicit = false;
+let rpcDimExplicit = false;
+let rpcOffsetExplicit = false;
+selectNoteScale.addEventListener('change', evt => app.setNoteScale(normalizeNoteScaleInput(Number((evt.target as HTMLSelectElement).value))));
 selectAspectRatio.addEventListener('change', evt => stage.resize(Number((evt.target as HTMLSelectElement).value)));
 selectBackgroundDim.addEventListener('change', (evt) => {
   const value = Number((evt.target as HTMLSelectElement).value);
@@ -347,15 +352,15 @@ function adjustInfo() {
         selectAspectRatio.value = data.aspectRatio.toString();
         stage.resize(data.aspectRatio);
       }
-      if (data.noteScale != null) {
+      if (data.noteScale != null && !rpcNoteScaleExplicit) {
         selectNoteScale.value = data.noteScale.toString();
-        app.setNoteScale(data.noteScale);
+        app.setNoteScale(normalizeNoteScaleInput(data.noteScale));
       }
-      if (data.backgroundDim != null) {
+      if (data.backgroundDim != null && !rpcDimExplicit) {
         selectBackgroundDim.value = data.backgroundDim.toString();
         app.brightness = data.backgroundDim;
       }
-      if (data.offset != null) inputOffset.value = data.offset.toString();
+      if (data.offset != null && !rpcOffsetExplicit) inputOffset.value = data.offset.toString();
       if (data.lineLength != null) chartLineLength = data.lineLength;
     }
   }
@@ -382,9 +387,12 @@ let loadRpcArchive = async(_name: string, _buffer: ArrayBuffer): Promise<void> =
   main.handleFile = handleFile;
   let fileTotal = 0;
   const options = { async createAudioBuffer(_: ArrayBuffer) { return audio.decode(_) } };
+  const zipTasks: Promise<unknown>[] = [];
   const zip = new ZipReader({ handler: async data => reader.read(data, options) });
   zip.addEventListener('loadstart', () => sendText('加载zip组件...'));
-  zip.addEventListener('read', evt => { handleFile('zip', zip.total, pick((evt as CustomEvent<ReaderData>).detail)) });
+  zip.addEventListener('read', evt => {
+    zipTasks.push(handleFile('zip', zip.total, pick((evt as CustomEvent<ReaderData>).detail)));
+  });
   blockUpload.addEventListener('click', uploader.uploadFile.bind(uploader));
   blockUploadFile.addEventListener('click', uploader.uploadFile.bind(uploader));
   blockUploadDir.addEventListener('click', uploader.uploadDir.bind(uploader));
@@ -527,6 +535,9 @@ let loadRpcArchive = async(_name: string, _buffer: ArrayBuffer): Promise<void> =
   };
   loadRpcArchive = async(name, buffer) => new Promise((resolve, reject) => {
     zip.total = 0;
+    dones.zip = 0;
+    totals.zip = 0;
+    zipTasks.length = 0;
     let readCount = 0;
     let settled = false;
     const timer = self.setTimeout(() => {
@@ -534,7 +545,13 @@ let loadRpcArchive = async(_name: string, _buffer: ArrayBuffer): Promise<void> =
     }, 90000);
     const onRead = () => {
       if (zip.total > 0 && ++readCount >= zip.total) {
-        finish();
+        // 等所有异步 pick/handleFile（如图片解码、loadComplete -> adjustInfo）跑完再返回，避免覆盖后续 RPC 设置
+        self.setTimeout(() => {
+          void Promise.allSettled(zipTasks.slice()).then(() => {
+            loadComplete();
+            finish();
+          });
+        }, 0);
       }
     };
     const onError = (event: Event) => {
@@ -5649,8 +5666,8 @@ const clampFinite = (value: unknown, minimum: number, maximum: number, fallback:
   return Number.isFinite(number) ? Math.min(maximum, Math.max(minimum, number)) : fallback;
 };
 const automaticNoteScale = (): number => {
-  const contentWidth = Math.min(app.logicalWidth, app.logicalHeight * 16 / 9);
-  return clampFinite(contentWidth / 1920 * 0.25, 0.05, 0.25, 0.1);
+  // core.setNoteScale 内部已按 contentWidth 等比缩放（0.1 对应 Phigros 标准 13.175% 屏宽），不再按屏幕像素二次放大
+  return 0.1;
 };
 const applyNoteScale = (value: unknown): void => {
   const text = typeof value === 'string' ? value.trim() : '';
@@ -5719,10 +5736,27 @@ try {
     }
     await loadRpcArchive(`twphigros-archive${suffix}`, buffer);
     if (!selectchart.value) throw new Error('归档中没有可用谱面');
+    // 多难度归档：按宿主指定的 diff（如 EZ/HD/IN/AT）匹配对应谱面
+    if (typeof payload.diff === 'string' && payload.diff.trim() !== '' && selectchart.options.length > 1) {
+      const wanted = payload.diff.trim().toUpperCase();
+      const matchedInfo = chartInfoDataList.find(item =>
+        item.level != null && item.level.trim().toUpperCase().startsWith(wanted)
+      );
+      const matchedOpt = (matchedInfo != null
+        ? Array.from(selectchart.options).find(opt => opt.value.trim() === matchedInfo.chart)
+        : null) ?? Array.from(selectchart.options).find(opt =>
+          new RegExp(`(^|[^A-Z])${wanted}([^A-Z]|$)`, 'i').test(opt.value)
+        );
+      if (matchedOpt != null && selectchart.value !== matchedOpt.value) {
+        selectchart.value = matchedOpt.value;
+        selectchart.dispatchEvent(new Event('change'));
+      }
+    }
     document.body.classList.add('embedded');
     stage.setFull(true);
     stage.resize();
     app.resizeCanvas();
+    if (payload.scale != null) rpcNoteScaleExplicit = true;
     applyNoteScale(payload.scale);
     return { chart: selectchart.value, music: selectbgm.value, prepared: true, playing: false };
   },
@@ -5757,6 +5791,10 @@ try {
     app.bgMusic = null;
     app.bgVideo = null;
     rpcEnded = false;
+    rpcNoteScaleExplicit = false;
+    rpcDimExplicit = false;
+    rpcOffsetExplicit = false;
+    flipExplicitlyRequested = false;
     document.documentElement.classList.add('rpc-hidden');
   },
   async play() {
@@ -5789,9 +5827,11 @@ try {
     };
   },
   setNoteScale(payload) {
+    rpcNoteScaleExplicit = true;
     applyNoteScale(payload.scale);
   },
   autoNoteScale() {
+    rpcNoteScaleExplicit = false;
     app.setNoteScale(automaticNoteScale());
   },
   setPlayMode(manual) {
@@ -5818,10 +5858,12 @@ try {
     background.hostImage = new ImageStore(image);
   },
   setBackgroundDim(value) {
+    rpcDimExplicit = true;
     background.dim = value;
     app.brightness = value;
   },
   setChartOffset(value) {
+    rpcOffsetExplicit = true;
     inputOffset.value = value.toString();
   },
   setMusicVolume(value) {

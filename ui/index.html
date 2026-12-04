@@ -2,10 +2,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>PhiPlay</title>
+  <title>biligros</title>
   <link rel="stylesheet" href="/src/design.css" />
 </head>
-<body>
 <body>
 
   <!-- 1. 共享模糊背景层 + 开屏防漏光黑幕 + 视图切换变黑遮罩 -->
@@ -44,7 +43,7 @@
         </svg>
         <span>Powered By Sim-Phi</span>
       </div>
-      <div class="studio-footer-sub">Phigros-Web UI</div>
+      <div class="studio-footer-sub">biligros</div>
     </div>
   </section>
 
@@ -62,7 +61,7 @@
   </section>
 
   <section id="view-title" class="boot-screen">
-    <div id="title-logo-text" class="title-logo">Phigros-Web</div>
+    <div id="title-logo-text" class="title-logo">biligros</div>
     <div class="title-tap">点击屏幕开始</div>
   </section>
 
@@ -74,7 +73,7 @@
       </div>
       <div class="agree-body">
         <div class="agree-text">
-          在使用 Phigros-Web 之前，请您务必审慎阅读并充分理解《用户协议与免责声明》。<br/>
+          在使用 biligros 之前，请您务必审慎阅读并充分理解《用户协议与免责声明》。<br/>
           本项目为个人非商业同人技术作品。<br/>
           您可以点击下方链接查看详细条款。
         </div>
@@ -93,20 +92,18 @@
   <div id="user-profile-card">
     <div class="up-bar">
       <div class="up-name-wrap">
-        <span class="up-name" id="up-name">Hypixice</span>
+        <span class="up-name" id="up-name">biligros</span>
       </div>
-      <div class="up-avatar-col">
-        <div class="up-avatar-box">
-          <img id="up-avatar" class="up-avatar-img" alt="avatar" />
-        </div>
-        <div class="up-rks-bar">
-          <span class="up-rks-num tabular" id="up-rks">10.12</span>
-        </div>
+      <div class="up-avatar-box">
+        <img id="up-avatar" class="up-avatar-img" alt="avatar" />
       </div>
       <div class="up-stats-col">
         <div class="up-challenge-wrap">
           <div class="up-challenge-ribbon"></div>
-          <span class="up-challenge-num tabular" id="up-challenge">32</span>
+          <span class="up-challenge-num tabular" id="up-challenge">0</span>
+        </div>
+        <div class="up-rks-bar">
+          <span class="up-rks-num tabular" id="up-rks">0.00</span>
         </div>
       </div>
     </div>
@@ -392,24 +389,20 @@
               </div>
             </div>
           </div>
+
+          <div class="set-toggle-row set-slant-step-5">
+            <span class="set-item-lbl">全屏显示</span>
+            <div class="set-switch" id="sw-fullscreen">
+              <div class="set-switch-check">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4,13 9,18 20,6"/></svg>
+              </div>
+              <div class="set-switch-knob"></div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="set-play-right" id="set-hit-test-area">
-        <div class="set-note-preview" id="set-note-preview">
-          <span class="set-note-arrows">«</span>
-          <div class="set-note-bar"></div>
-          <span class="set-note-arrows">»</span>
-        </div>
-        <div class="set-judge-line"></div>
-        <div class="set-hit-stats" id="set-hit-stats">
-          <div class="set-hit-stat"><span>平均延迟</span><b class="tabular" id="set-hit-mean">--</b></div>
-          <div class="set-hit-stat"><span>采样</span><b class="tabular" id="set-hit-count">0</b></div>
-          <button class="set-hit-btn" type="button" id="btn-hit-clear">清空</button>
-          <button class="set-hit-btn" type="button" id="btn-hit-apply">应用</button>
-        </div>
-        <div class="set-test-tip">音符落到黄线自动打击，跟着节拍点右侧可采样延迟</div>
-      </div>
+      <div class="set-play-right" id="set-hit-test-area"></div>
     </div>
 
     <!-- TAB 2: 账号与统计 -->
@@ -433,7 +426,7 @@
               There is a self-introduction, write something just like:<br/>
               Author: Hypixice Studio<br/>
               Engine: Sim-Phi Web Core<br/><br/>
-              Hope you have fun in Phigros-Web.
+              Hope you have fun in biligros.
             </div>
           </div>
 
@@ -460,7 +453,7 @@
     <div class="set-panel" id="set-panel-other">
       <div class="set-other-wrap">
         <div class="set-other-hero">
-          <div class="set-other-logo">Phigros-Web</div>
+          <div class="set-other-logo">biligros</div>
           <div class="set-other-divider"></div>
           <div class="set-other-meta tabular">
             <span>Version : 4.0.1-Web</span>
@@ -490,11 +483,11 @@
         <div class="set-other-footer">
           <div class="set-socials">
             <span>@Hypixice Studio</span>
-            <span>@Phigros-Web UI</span>
+            <span>@biligros</span>
           </div>
           <div class="set-copyright">
             <div>Powered by Sim-Phi &amp; Hypixice Studio</div>
-            <div>Phigros-Web Interface Prototype</div>
+            <div>biligros Web Player</div>
           </div>
         </div>
       </div>
@@ -508,21 +501,36 @@
             <strong>Mirror (镜像模式)</strong>
             <small>将谱面中所有音符与判定线左右镜像翻转</small>
           </div>
-          <div class="set-switch" id="sw-mod-mirror"><div class="set-switch-knob"></div></div>
+          <div class="set-switch" id="sw-mod-mirror">
+            <div class="set-switch-check">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4,13 9,18 20,6"/></svg>
+            </div>
+            <div class="set-switch-knob"></div>
+          </div>
         </div>
         <div class="set-mod-card" data-set-mod="autoplay">
           <div class="set-mod-info">
             <strong>Auto Play (自动演示)</strong>
             <small>由系统自动完美演奏当前谱面（不计入成绩）</small>
           </div>
-          <div class="set-switch" id="sw-mod-autoplay"><div class="set-switch-knob"></div></div>
+          <div class="set-switch" id="sw-mod-autoplay">
+            <div class="set-switch-check">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4,13 9,18 20,6"/></svg>
+            </div>
+            <div class="set-switch-knob"></div>
+          </div>
         </div>
         <div class="set-mod-card" data-set-mod="practice">
           <div class="set-mod-info">
             <strong>练习模式 (Practice)</strong>
             <small>允许调整倍速与段落循环练习（不计入成绩）</small>
           </div>
-          <div class="set-switch" id="sw-mod-practice"><div class="set-switch-knob"></div></div>
+          <div class="set-switch" id="sw-mod-practice">
+            <div class="set-switch-check">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4,13 9,18 20,6"/></svg>
+            </div>
+            <div class="set-switch-knob"></div>
+          </div>
         </div>
         <div class="set-mod-card set-mod-card--pack">
           <div class="set-mod-info">
@@ -531,8 +539,8 @@
           </div>
           <div class="set-pack-actions">
             <input type="file" id="pack-file" accept=".pack,.zip" hidden />
-            <button class="set-hit-btn" type="button" id="btn-pack-import">导入</button>
-            <button class="set-hit-btn" type="button" id="btn-pack-reset">还原</button>
+            <button class="set-pack-btn" type="button" id="btn-pack-import"><span>导入</span></button>
+            <button class="set-pack-btn" type="button" id="btn-pack-reset"><span>还原</span></button>
           </div>
         </div>
       </div>

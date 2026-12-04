@@ -54,7 +54,7 @@
         'Tip: 你喜欢上面的曲绘吗？',
         'Tip: 游玩前请适当活动手指，避免长时间高强度打歌造成疲劳。',
         'Tip: 点击右上角用户信息卡可以折叠或展开昵称栏。',
-        'Tip: Phigros-Web 核心已准备就绪，随时可接入 sim-phi 谱面。'
+        'Tip: biligros 核心已准备就绪，支持导入 .pez / .zip / .json 谱面。'
       ];
 
       let CHAPTERS = [
@@ -87,12 +87,14 @@
         sceneTimers: [],
         fadeTimer: null,
         isFadingBlack: false,
+        isSceneLoading: false,
         chapExpanded: initChap,
         chapScrollX: 0,
         chapVelX: 0,
         chapDragging: false,
         chapDragMoved: false,
         songList: [],
+        chapterSongs: [],
         allSongs: [],
         focusCb: null,
         lastFocusIdx: -1,
@@ -103,7 +105,7 @@
         songDragMoved: false,
         lastFloor: -1,
         lastCeil: -1,
-        curSongIdx: 2,
+        curSongIdx: 0,
         curDiffKey: 'IN',
         sortMode: 0,
         mods: { mirror: false, autoplay: false, practice: false },
@@ -112,13 +114,18 @@
         paused: false,
         playCb: null,
         viewCb: null,
-        /** 场景过渡开始时回调（宿主用它掐掉当前视图的音乐） */
         loadingCb: null,
-        /** 设置页 tab 切换回调（宿主用它决定打击测试区跑不跑） */
         settingsTabCb: null,
+        settingsCb: null,
+        profileCb: null,
+        sfxCb: null,
         chartLoadingActive: false,
         chartExitTimer: null
       };
+
+      function emitSfx(name) {
+        try { if (typeof state.sfxCb === 'function') state.sfxCb(name); } catch (_) {}
+      }
 
       const SORT_MODES = ['默认', '名称', '定数'];
       const STAT_DIFFS = [
@@ -185,21 +192,21 @@
 
       function spawnParticle(initRandomY = false) {
         const layer = Math.floor(Math.random() * 3) + 1;
-        const bigger = Math.floor(Math.random() * 35) + 1;
-        let size, sx, sy, baseGhost, isMega = false;
+        const bigger = Math.floor(Math.random() * 22) + 1;
+        let size, sx, sy, baseGhost;
         if (layer === 1) {
-          size = 20 + Math.random() * 10; sx = -0.2 + Math.random() * 0.4; sy = (0.45 + Math.random() * 0.35) * 1.25; baseGhost = 62 + Math.random() * 16;
+          size = 16 + Math.random() * 10; sx = -0.2 + Math.random() * 0.4; sy = (0.45 + Math.random() * 0.35) * 1.25; baseGhost = 56 + Math.random() * 14;
         } else if (layer === 2) {
-          size = 34 + Math.random() * 12; sx = -0.2 + Math.random() * 0.4; sy = (0.45 + Math.random() * 0.35) * 1.25; baseGhost = 48 + Math.random() * 16;
-        } else if (bigger === 35) {
-          isMega = true;
-          size = 110 + Math.random() * 36; sx = -0.22 + Math.random() * 0.44; sy = (0.32 + Math.random() * 0.22) * 1.25; baseGhost = 12 + Math.random() * 10;
+          size = 28 + Math.random() * 12; sx = -0.2 + Math.random() * 0.4; sy = (0.45 + Math.random() * 0.35) * 1.25; baseGhost = 44 + Math.random() * 14;
+        } else if (bigger === 22) {
+          // 适度偏大的柔光散景，不再生成半屏巨型白斑
+          size = 52 + Math.random() * 12; sx = -0.22 + Math.random() * 0.44; sy = (0.36 + Math.random() * 0.24) * 1.25; baseGhost = 40 + Math.random() * 12;
         } else {
-          size = 40 + Math.random() * 16; sx = -0.25 + Math.random() * 0.5; sy = (0.85 + Math.random() * 0.5) * 1.25; baseGhost = 38 + Math.random() * 14;
+          size = 36 + Math.random() * 14; sx = -0.25 + Math.random() * 0.5; sy = (0.85 + Math.random() * 0.5) * 1.25; baseGhost = 34 + Math.random() * 14;
         }
         const maxAge = 460 + Math.random() * 200;
         particles.push({
-          layer, isMega,
+          layer,
           x: -240 + Math.random() * 480,
           y: initRandomY ? (-180 + Math.random() * 360) : (-195 + Math.random() * 40),
           size, sx, sy, baseGhost,
@@ -208,13 +215,13 @@
           maxAge
         });
       }
-      for (let i = 0; i < 20; i++) spawnParticle(true);
+      for (let i = 0; i < 22; i++) spawnParticle(true);
 
       function stepParticles(dt) {
         pTimer += dt; pSpawnCd -= dt;
-        if (particles.length < 24 && pSpawnCd <= 0) {
+        if (particles.length < 26 && pSpawnCd <= 0) {
           spawnParticle(false);
-          pSpawnCd = 0.28 + Math.random() * 0.28;
+          pSpawnCd = 0.26 + Math.random() * 0.26;
         }
         const W = particleCanvas.width, H = particleCanvas.height;
         pCtx.clearRect(0, 0, W, H);
@@ -226,14 +233,13 @@
           p.x += (p.sx + Math.cos((pTimer * 20 + p.seed) * Math.PI / 180) * p.layer * 0.15) * 0.14 * s;
           if (p.y > 205 || p.age >= p.maxAge) { particles.splice(i, 1); continue; }
           const ghost = 100 - (100 - p.baseGhost) * Math.sin(Math.PI * (p.age / p.maxAge));
-          const mult = p.isMega ? 0.28 : 0.14;
-          const alpha = Math.max(0, Math.min(1, (100 - ghost) / 100)) * mult;
+          const alpha = Math.max(0, Math.min(1, (100 - ghost) / 100)) * 0.42;
           const cx = ((p.x + 240) / 480) * W;
           const cy = ((180 - p.y) / 360) * H;
-          const rad = (p.size / 360) * H * 0.48;
+          const rad = (p.size / 360) * H * 0.46;
           const grd = pCtx.createRadialGradient(cx, cy, 0, cx, cy, rad);
           grd.addColorStop(0, `rgba(255,255,255,${alpha})`);
-          grd.addColorStop(0.68, `rgba(255,255,255,${alpha * 0.92})`);
+          grd.addColorStop(0.66, `rgba(255,255,255,${alpha * 0.88})`);
           grd.addColorStop(0.86, `rgba(255,255,255,${alpha * 0.28})`);
           grd.addColorStop(1, 'rgba(255,255,255,0)');
           pCtx.fillStyle = grd;
@@ -297,11 +303,12 @@
         clearBootTimers();
         state.view = 'title';
         warnEl.classList.remove('active');
-        setBgStatic(CHAPTERS[state.chapExpanded].cover);
+        if (CHAPTERS[state.chapExpanded]) setBgStatic(CHAPTERS[state.chapExpanded].cover);
         state.bootTimers.push(setTimeout(() => {
           bootMask.classList.add('revealed');
           particleCanvas.classList.add('visible');
           titleEl.classList.add('active');
+          try { if (typeof state.viewCb === 'function') state.viewCb('title'); } catch (_) {}
           setTimeout(() => {
             if (state.view === 'title' && !agreementAccepted()) agreeOverlay.classList.add('open');
           }, 260);
@@ -309,16 +316,19 @@
       }
 
       function enterChapterWithBlackFade() {
+        if (state.isFadingBlack) return;
         clearBootTimers();
         agreeOverlay.classList.remove('open');
+        emitSfx('ui-start');
+        try { if (typeof state.loadingCb === 'function') state.loadingCb(); } catch (_) {}
         runBlackoutTransition(() => {
           titleEl.classList.remove('active');
           switchView('chapter');
         });
       }
 
-      studioEl.addEventListener('click', advanceToWarning);
-      warnEl.addEventListener('click', advanceToTitle);
+      studioEl.addEventListener('click', () => { emitSfx('ui-click'); advanceToWarning(); });
+      warnEl.addEventListener('click', () => { emitSfx('ui-click'); advanceToTitle(); });
 
       titleEl.addEventListener('click', e => {
         if (e.target.closest('#agreement-overlay')) return;
@@ -327,7 +337,7 @@
       });
 
       const AGREEMENT_DETAIL_HTML = `
-        <div class="modal-row"><span>1. 本项目（Phigros-Web UI）为非商业同人前端界面与音频可视化技术演示作品，与 Pigeon Games（鸽游）无官方隶属关系。</span></div>
+        <div class="modal-row"><span>1. 本项目（biligros）为非商业同人前端界面与音频可视化技术演示作品，与 Pigeon Games（鸽游）无官方隶属关系。</span></div>
         <div class="modal-row"><span>2. 页面内演示曲目与占位图仅用于界面交互展示；您自行导入的本地谱面与音频文件仅在浏览器本地内存中解析运行，不会上传至任何服务器。</span></div>
         <div class="modal-row"><span>3. 游玩过程中如出现光敏性不适，请立即停止使用并休息。</span></div>
       `;
@@ -419,28 +429,28 @@
         loadAnimRaf = null;
       }
 
-      // 变黑与退黑时间加倍至 850ms
+      // 变黑与退黑过渡：在 loading 界面消失前绝不提前播放新视图音乐
       function runSceneLoading(onMid) {
         state.sceneTimers.forEach(t => clearTimeout(t));
         state.sceneTimers = [];
+        state.isSceneLoading = true;
 
-        // 过渡一开始就把上一屏的音乐掐掉：否则旧视图的 BGM/预览会一直响到
-        // 860ms 后新视图加载完成，听感上就是「loading 前在放、loading 又突然停」。
         try { if (typeof state.loadingCb === 'function') state.loadingCb(); } catch (_) {}
 
         const sl = document.getElementById('scene-loading');
-        // 过渡画面用真实谱面/章节的曲绘，不再跑设计稿的演示曲目
-        const focusSong = state.allSongs && state.allSongs.length
-          ? (state.allSongs[Math.min(state.curSongIdx, state.allSongs.length - 1)] || state.allSongs[0])
-          : null;
-        const chapterArt = CHAPTERS[state.chapExpanded] ? CHAPTERS[state.chapExpanded].cover : null;
+        const chap = CHAPTERS[state.chapExpanded];
+        const chapSongs = state.allSongs.filter(s => s.id !== '__empty' && (s.chapterId || 'local') === (chap ? chap.id : 'local'));
+        const focusSong = (state.view === 'song' && state.songList[state.curSongIdx] && state.songList[state.curSongIdx].id !== '__empty')
+          ? state.songList[state.curSongIdx]
+          : (chapSongs[0] || null);
+        const chapterArt = chap ? chap.cover : null;
         document.getElementById('sl-cover').src = (focusSong && focusSong.cover) || chapterArt || '';
         document.getElementById('sl-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
 
         sl.classList.remove('show-art');
         sl.classList.add('blackout');
 
-        // 1. 850ms 完全变黑后再显示图片与 Loading
+        // 1. 850ms 完全变黑后再显示图片与 Loading，并在黑幕下切换底层 DOM
         state.sceneTimers.push(setTimeout(() => {
           sl.classList.add('show-art');
           startLoadingWipe(document.getElementById('sl-full'));
@@ -452,11 +462,17 @@
           sl.classList.remove('show-art');
         }, 1780));
 
-        // 3. 图片隐藏后，用 850ms 慢慢淡出纯黑遮罩
+        // 3. Loading 画面彻底消失、黑幕开始揭开时再放行新界面的预览曲 / BGM
         state.sceneTimers.push(setTimeout(() => {
           sl.classList.remove('blackout');
           stopLoadingWipe();
-        }, 2350));
+          state.isSceneLoading = false;
+          try { if (typeof state.viewCb === 'function') state.viewCb(state.view); } catch (_) {}
+          if (state.view === 'song') {
+            state.lastFocusIdx = state.curSongIdx;
+            try { if (typeof state.focusCb === 'function') state.focusCb(state.songList[state.curSongIdx]); } catch (_) {}
+          }
+        }, 2380));
       }
 
       /* ========================================================================
@@ -472,7 +488,10 @@
 
       function switchView(name) {
         state.view = name;
-        try { if (typeof state.viewCb === 'function') state.viewCb(name); } catch (_) {}
+        // 若仍在 #scene-loading 遮罩期间，仅对 play/settings 立即通知（用于启停校准器），音乐待 loading 消失后再放行
+        if (!state.isSceneLoading || name === 'play' || name === 'settings') {
+          try { if (typeof state.viewCb === 'function') state.viewCb(name); } catch (_) {}
+        }
         bootMask.classList.add('revealed');
         ['view-chapter', 'view-song', 'view-play', 'view-result', 'view-settings'].forEach(id => {
           document.getElementById(id).classList.toggle('active', id === 'view-' + name);
@@ -481,16 +500,17 @@
         particleCanvas.classList.toggle('visible', name !== 'play' && name !== 'warning' && name !== 'studio' && name !== 'settings');
 
         if (name === 'chapter') {
-          setBgStatic(CHAPTERS[state.chapExpanded].cover);
+          if (CHAPTERS[state.chapExpanded]) setBgStatic(CHAPTERS[state.chapExpanded].cover);
           centerExpandedChapter(false);
         } else if (name === 'song') {
+          rebuildChapterSongList(false);
           state.lastFloor = -1;
           state.lastCeil = -1;
           bgA.dataset.src = '';
           bgB.dataset.src = '';
           renderSongListFrame(true);
         } else if (name === 'settings') {
-          setBgStatic(CHAPTERS[state.chapExpanded].cover);
+          if (CHAPTERS[state.chapExpanded]) setBgStatic(CHAPTERS[state.chapExpanded].cover);
         }
       }
 
@@ -530,16 +550,21 @@
           playBtn.addEventListener('pointerdown', e => e.stopPropagation());
           playBtn.addEventListener('click', e => {
             e.stopPropagation();
+            emitSfx('ui-expand');
+            rebuildChapterSongList(true);
             runSceneLoading(() => switchView('song'));
           });
 
           card.addEventListener('click', () => {
             if (state.chapDragMoved) return;
             if (state.chapExpanded !== idx) {
+              emitSfx('ui-expand');
               state.chapExpanded = idx;
               localStorage.setItem('phi_last_chap', String(idx));
+              localStorage.setItem('phi_last_chap_id', String(CHAPTERS[idx]?.id || ''));
               Array.from(chapTrack.children).forEach((c, i) => c.classList.toggle('expanded', i === idx));
               setBgStatic(CHAPTERS[idx].cover);
+              rebuildChapterSongList(true);
               setTimeout(() => centerExpandedChapter(true), 60);
             }
           });
@@ -615,16 +640,60 @@
         return { key: k, ...song.diffs[k] };
       }
 
+      function renderGradeBadge(grade, inRow = false) {
+        if (!grade) return '';
+        if (grade === 'New') return inRow ? '' : 'New';
+        if (typeof window.__phiGradeIcon === 'function') return window.__phiGradeIcon(grade);
+        return grade;
+      }
+
+      function applySortToChapterSongs() {
+        const base = state.chapterSongs.length > 0 ? state.chapterSongs : [EMPTY_SONG];
+        if (state.sortMode === 0) {
+          state.songList = base.slice();
+        } else if (state.sortMode === 1) {
+          state.songList = base.slice().sort((a, b) => a.title.localeCompare(b.title));
+        } else {
+          state.songList = base.slice().sort((a, b) => (parseFloat(getDiffObj(b).level) || 0) - (parseFloat(getDiffObj(a).level) || 0));
+        }
+      }
+
+      function rebuildChapterSongList(resetPos = false) {
+        const chap = CHAPTERS[state.chapExpanded];
+        const chapId = chap ? chap.id : 'local';
+        if (state.allSongs.length > 0) {
+          const matched = state.allSongs.filter(s => s.id !== '__empty' && (s.chapterId || 'local') === chapId);
+          state.chapterSongs = matched.length > 0 ? matched : [EMPTY_SONG];
+        } else {
+          state.chapterSongs = [EMPTY_SONG];
+        }
+        applySortToChapterSongs();
+        const maxIdx = Math.max(0, state.songList.length - 1);
+        if (resetPos) {
+          state.songPos = 0;
+          state.songTarget = 0;
+          state.songVel = 0;
+          state.curSongIdx = 0;
+          state.lastFocusIdx = -1;
+        } else {
+          state.songPos = Math.max(0, Math.min(maxIdx, state.songPos));
+          state.songTarget = Math.max(0, Math.min(maxIdx, state.songTarget));
+          state.curSongIdx = Math.max(0, Math.min(maxIdx, state.curSongIdx));
+        }
+        buildSongRows();
+      }
+
       function buildSongRows() {
         listTop.innerHTML = ''; listBot.innerHTML = '';
         topRows = []; botRows = [];
         const maxTitlePx = window.innerWidth * 0.20;
         state.songList.forEach(song => {
           const d = getDiffObj(song);
+          const gradeHtml = renderGradeBadge(d.grade, true);
           const html = `
             <div class="song-row-title-wrap"><span class="song-row-title">${song.title}</span></div>
             <div class="song-row-right">
-              <span class="song-row-grade">${d.grade === 'New' ? '' : d.grade}</span>
+              <span class="song-row-grade">${gradeHtml}</span>
               <div class="song-row-diff">
                 <span class="lvl-num tabular">${d.level}</span>
                 <span class="lvl-tag">${d.key}</span>
@@ -640,9 +709,10 @@
         });
       }
 
-      function syncHighlightSong(idx) {
+      function syncHighlightSong(idx, playSwitchSfx = false) {
+        const changed = idx !== state.curSongIdx;
         state.curSongIdx = idx;
-        const song = state.songList[idx];
+        const song = state.songList[idx] || EMPTY_SONG;
         const d = getDiffObj(song);
         const fTitle = document.getElementById('focus-title');
         const fArtist = document.getElementById('focus-artist');
@@ -657,8 +727,12 @@
         document.getElementById('cur-score').textContent = String(d.score).padStart(7, '0');
         document.getElementById('cur-acc').textContent = d.acc.toFixed(2) + '%';
         const gEl = document.getElementById('cur-grade');
-        gEl.textContent = d.grade;
-        gEl.className = 'score-grade' + (d.grade === 'φ' ? ' phi' : d.grade === 'V' ? ' v' : d.grade === 'New' ? ' new-tag' : '');
+        gEl.innerHTML = renderGradeBadge(d.grade, false);
+        gEl.className = 'score-grade' + (d.grade === 'φ' || d.grade === 'AP' ? ' phi' : d.grade === 'V' ? ' v' : d.grade === 'New' ? ' new-tag' : '');
+
+        if (playSwitchSfx && changed && state.view === 'song' && !state.isSceneLoading) {
+          emitSfx('ui-switch');
+        }
       }
 
       function offsetToCenterY(delta, focusY, H) {
@@ -678,10 +752,10 @@
         const tan14 = 0.249328;
         const baseX = W * 0.142;
 
-        const maxIdx = state.songList.length - 1;
+        const maxIdx = Math.max(0, state.songList.length - 1);
         const clamped = Math.max(0, Math.min(maxIdx, state.songPos));
         const nearest = Math.round(clamped);
-        if (force || nearest !== state.curSongIdx) syncHighlightSong(nearest);
+        if (force || nearest !== state.curSongIdx) syncHighlightSong(nearest, !force);
 
         for (let i = 0; i < state.songList.length; i++) {
           const rowCenterY = offsetToCenterY(i - state.songPos, focusY, H);
@@ -746,10 +820,15 @@
         }
       });
 
-      songHit.addEventListener('wheel', e => {
+      // 选曲界面全屏鼠标滚轮滚动
+      document.getElementById('view-song').addEventListener('wheel', e => {
         if (state.view !== 'song') return;
+        if (document.getElementById('modal-box')?.classList.contains('open')) return;
         e.preventDefault();
-        state.songTarget = Math.max(0, Math.min(state.songList.length - 1, state.songTarget + (e.deltaY > 0 ? 1 : -1)));
+        if (state.songList.length <= 1) return;
+        const step = e.deltaY > 0 ? 1 : e.deltaY < 0 ? -1 : 0;
+        if (step === 0) return;
+        state.songTarget = Math.max(0, Math.min(state.songList.length - 1, state.songTarget + step));
       }, { passive: false });
 
       /* ========================================================================
@@ -757,10 +836,16 @@
          ======================================================================== */
       function startChartLoading() {
         if (state.chartLoadingActive) return;
+        const song = state.songList[state.curSongIdx];
+        if (!song || song.id === '__empty') {
+          emitSfx('ui-click');
+          showToast('当前章节还没有谱面，请先点击章节页左上角导入谱面');
+          return;
+        }
         state.chartLoadingActive = true;
         clearTimeout(state.chartExitTimer);
+        emitSfx('ui-start');
 
-        const song = state.songList[state.curSongIdx];
         const d = getDiffObj(song);
         if (state.playCb) state.playCb(song, d, { ...state.mods }, { ...state.settings });
 
@@ -778,9 +863,11 @@
         const tipEl = document.getElementById('cl-tip-el');
         const loadBox = document.getElementById('cl-load-box');
 
+        cl.classList.remove('to-play');
         group.style.transition = 'none';
         group.style.transform = 'translateX(0)';
         curtain.style.transition = 'none';
+        curtain.style.opacity = '1';
         curtain.style.clipPath = 'inset(0 100% 0 0)';
         curtain.style.backgroundImage = `url("${song.cover}")`;
 
@@ -831,7 +918,9 @@
         setTimeout(() => { cChart.classList.add('show'); tipEl.classList.add('show'); loadBox.classList.add('show'); }, 850);
         setTimeout(() => { cIllus.classList.add('show'); }, 1350);
 
-        state.chartExitTimer = setTimeout(() => finishChartLoading(), 2800);
+        if (!window.__phiUseEngine) {
+          state.chartExitTimer = setTimeout(() => finishChartLoading(), 2800);
+        }
       }
 
       function finishChartLoading() {
@@ -1018,10 +1107,7 @@
         tab.onclick = () => setSettingsTab(tab.dataset.tab);
       });
 
-      function updateSettingSlider(key, val) {
-        // .set-thumb 宽 2.5vh 且用 translateX(-50%) 居中，直接写百分比时 0% / 100%
-        // 会有半个滑块探出轨道（设计稿自带的缺陷）。这里把中心的可移动范围收窄
-        // 1.25vh，用 calc 补偿，两端就都能收在轨道内。
+      function updateSettingSlider(key, val, notify = true) {
         const setThumb = (id, pct) => {
           const el = document.getElementById(id);
           if (el == null) return;
@@ -1031,7 +1117,7 @@
         if (key === 'offset') {
           val = Math.round(Math.max(-300, Math.min(300, val)));
           state.settings.offset = val;
-          document.getElementById('val-offset').textContent = val + 'ms';
+          document.getElementById('val-offset').textContent = (val > 0 ? '+' : '') + val + 'ms';
           setThumb('thumb-offset', (val + 300) / 600 * 100);
         } else if (key === 'notesize') {
           val = Math.round(Math.max(0.8, Math.min(1.4, val)) * 100) / 100;
@@ -1049,6 +1135,11 @@
           state.settings.bgmvol = val;
           document.getElementById('val-bgmvol').textContent = val + '%';
           setThumb('thumb-bgmvol', val);
+        }
+        const track = document.querySelector(`.set-track[data-slider="${key}"]`);
+        if (track) track.dataset.val = String(val);
+        if (notify) {
+          try { if (typeof state.settingsCb === 'function') state.settingsCb({ ...state.settings }); } catch (_) {}
         }
       }
 
@@ -1076,14 +1167,37 @@
         });
         // 用 data-val 把滑块位置重新算一遍：HTML 里写死的 left:100% 会探出轨道
         const initial = parseFloat(track.dataset.val);
-        if (Number.isFinite(initial)) updateSettingSlider(track.dataset.slider, initial);
+        if (Number.isFinite(initial)) updateSettingSlider(track.dataset.slider, initial, false);
       });
 
       const swHitSound = document.getElementById('sw-hitsound');
       swHitSound.onclick = () => {
+        emitSfx('ui-click');
         state.settings.hitsound = !state.settings.hitsound;
         swHitSound.classList.toggle('on', state.settings.hitsound);
+        try { if (typeof state.settingsCb === 'function') state.settingsCb({ ...state.settings }); } catch (_) {}
       };
+
+      const swFullscreen = document.getElementById('sw-fullscreen');
+      const syncFullscreenSwitch = () => {
+        if (swFullscreen) swFullscreen.classList.toggle('on', document.fullscreenElement != null);
+      };
+      if (swFullscreen) {
+        swFullscreen.onclick = () => {
+          emitSfx('ui-click');
+          void (async () => {
+            try {
+              if (document.fullscreenElement != null) await document.exitFullscreen();
+              else await document.documentElement.requestFullscreen();
+            } catch (_) {
+              showToast('当前环境不支持全屏切换');
+            }
+            syncFullscreenSwitch();
+          })();
+        };
+      }
+      document.addEventListener('fullscreenchange', syncFullscreenSwitch);
+      syncFullscreenSwitch();
 
       // 打击测试区交给 main.ts 里的 SettingsHitTest 驱动：蓝键掉落、到黄线自动打击、
       // 音效取材质包里的 click.ogg。这里不再合成振荡器音，也不再绑 pointerdown。
@@ -1104,10 +1218,12 @@
           <button id="btn-save-name" style="margin-top:12px;width:100%;height:36px;background:rgba(255,255,255,0.16);color:#fff;">保存昵称</button>
         `);
         document.getElementById('btn-save-name').onclick = () => {
+          emitSfx('ui-click');
           const val = document.getElementById('inp-new-name').value.trim();
           if (val) {
             document.getElementById('up-name').textContent = val;
             document.getElementById('set-acc-name').textContent = val;
+            try { if (typeof state.profileCb === 'function') state.profileCb({ name: val }); } catch (_) {}
             showToast('昵称已更新');
           }
           document.getElementById('modal-box').classList.remove('open');
@@ -1117,9 +1233,9 @@
       document.getElementById('btn-cloud-login').onclick = () => showToast('云存档接口已就绪，可在核心引擎中绑定账号服务');
 
       const OTHER_INFO = {
-        audio: ['音频问题疑难解答', '<div class="modal-row"><span>若在蓝牙耳机下出现音频延迟，请在「游玩」设置中将谱面延时调至 +60ms ~ +140ms 区间，或使用有线耳机获得零延迟体验。</span></div>'],
+        audio: ['音频问题疑难解答', '<div class="modal-row"><span>若在蓝牙耳机下出现音频延迟，请在「游玩」设置中跟随校准音乐调节谱面延时，使第三拍的声音与按键音恰好重合。</span></div>'],
         tutorial: ['观看教学', '<div class="modal-row"><span>Tap（蓝键）在重合判定线时点击；Drag（黄键）只需接住无需抬手；Hold（长条）需持续按住直到末端；Flick（红键）向任意方向滑动即可判定。</span></div>'],
-        license: ['开源许可证', '<div class="modal-row"><span>Phigros-Web UI Prototype &amp; Sim-Phi Canvas Interface. 仅供学习与非商业谱面预览使用。</span></div>'],
+        license: ['开源许可证', '<div class="modal-row"><span>biligros &amp; Sim-Phi Web Core（GPL-3.0-only）. 仅供学习与非商业谱面游玩使用。</span></div>'],
         privacy: ['隐私政策 / 用户协议', AGREEMENT_DETAIL_HTML]
       };
       document.querySelectorAll('.set-link-row').forEach(row => {
@@ -1187,9 +1303,11 @@
 
       document.getElementById('btn-cycle-diff').onclick = () => {
         const song = state.songList[state.curSongIdx];
+        if (!song) return;
         const keys = Object.keys(song.diffs);
         const cur = keys.indexOf(getDiffObj(song).key);
         state.curDiffKey = keys[(cur + 1) % keys.length];
+        emitSfx('ui-switch');
         buildSongRows();
         renderSongListFrame(true);
       };
@@ -1197,9 +1315,7 @@
       document.getElementById('btn-sort').onclick = () => {
         state.sortMode = (state.sortMode + 1) % SORT_MODES.length;
         document.getElementById('sort-label').textContent = SORT_MODES[state.sortMode];
-        if (state.sortMode === 0) state.songList = [...SONGS];
-        else if (state.sortMode === 1) state.songList = [...state.allSongs].sort((a, b) => a.title.localeCompare(b.title));
-        else state.songList = [...state.allSongs].sort((a, b) => (parseInt(getDiffObj(b).level) || 0) - (parseInt(getDiffObj(a).level) || 0));
+        applySortToChapterSongs();
         buildSongRows();
         renderSongListFrame(true);
       };
@@ -1252,7 +1368,7 @@
             }
           }
           renderSongListFrame(false);
-          if (state.curSongIdx !== state.lastFocusIdx) {
+          if (!state.isSceneLoading && state.curSongIdx !== state.lastFocusIdx) {
             state.lastFocusIdx = state.curSongIdx;
             if (typeof state.focusCb === 'function') state.focusCb(state.songList[state.curSongIdx]);
           }
@@ -1283,45 +1399,66 @@
           }
         },
         setChapters: arr => {
-          if (Array.isArray(arr)) {
+          if (Array.isArray(arr) && arr.length > 0) {
+            const prevId = (CHAPTERS[state.chapExpanded] && CHAPTERS[state.chapExpanded].id)
+              || localStorage.getItem('phi_last_chap_id')
+              || '';
             CHAPTERS = arr;
-            state.chapExpanded = 0;
+            const foundIdx = prevId ? CHAPTERS.findIndex(c => c.id === prevId) : -1;
+            state.chapExpanded = foundIdx >= 0
+              ? foundIdx
+              : Math.max(0, Math.min(CHAPTERS.length - 1, state.chapExpanded));
+            localStorage.setItem('phi_last_chap', String(state.chapExpanded));
+            localStorage.setItem('phi_last_chap_id', String(CHAPTERS[state.chapExpanded]?.id || ''));
             buildChapterCards();
+            if (state.view === 'chapter' || state.view === 'settings' || state.view === 'title' || state.view === 'studio' || state.view === 'warning') {
+              setBgStatic(CHAPTERS[state.chapExpanded].cover);
+            }
           }
         },
         setSongs: arr => {
           if (Array.isArray(arr)) {
-            const list = arr.length > 0 ? arr : [EMPTY_SONG];
-            state.allSongs = list.slice();
-            state.songList = list.slice();
-            state.sortMode = 0;
-            state.songPos = Math.min(list.length - 1, 2);
-            state.songTarget = state.songPos;
-            state.songVel = 0;
-            state.lastFocusIdx = -1;
-            buildSongRows();
-            renderSongListFrame(true);
+            state.allSongs = arr.slice();
+            rebuildChapterSongList(state.view !== 'song');
+            if (state.view === 'song') {
+              renderSongListFrame(true);
+            }
+          }
+        },
+        getActiveChapter: () => CHAPTERS[state.chapExpanded] ? { ...CHAPTERS[state.chapExpanded] } : null,
+        setAccountStats: statsByDiff => {
+          if (!Array.isArray(statsByDiff) || statsByDiff.length === 0) return;
+          statsByDiff.forEach((item, i) => { if (STAT_DIFFS[i]) Object.assign(STAT_DIFFS[i], item); });
+          const cur = STAT_DIFFS[state.statDiffIdx] || STAT_DIFFS[0];
+          if (cur) {
+            document.getElementById('set-stat-diff-lbl').textContent = cur.key;
+            document.getElementById('set-st-clear').textContent = cur.clear;
+            document.getElementById('set-st-fc').textContent = cur.fc;
+            document.getElementById('set-st-phi').textContent = cur.phi;
           }
         },
         onPlayStart: cb => { state.playCb = cb; },
         onViewChange: cb => { state.viewCb = typeof cb === 'function' ? cb : null; },
         onLoading: cb => { state.loadingCb = typeof cb === 'function' ? cb : null; },
         onSettingsTab: cb => { state.settingsTabCb = typeof cb === 'function' ? cb : null; },
+        onSettingsChange: cb => { state.settingsCb = typeof cb === 'function' ? cb : null; },
+        onProfileChange: cb => { state.profileCb = typeof cb === 'function' ? cb : null; },
+        onUiSfx: cb => { state.sfxCb = typeof cb === 'function' ? cb : null; },
         onSongFocus: cb => { state.focusCb = typeof cb === 'function' ? cb : null; },
         getSettings: () => ({ ...state.settings }),
-        setOffset: ms => {
-          const value = Math.max(-300, Math.min(300, Math.round(Number(ms) || 0)));
-          state.settings.offset = value;
-          const track = document.querySelector('.set-track[data-slider="offset"]');
-          if (track) track.dataset.val = String(value);
-          const thumb = document.getElementById('thumb-offset');
-          if (thumb) {
-            const pct = ((value + 300) / 600) * 100;
-            const bias = (0.5 - pct / 100) * 2.5;
-            thumb.style.left = `calc(${pct.toFixed(4)}% + ${bias.toFixed(4)}vh)`;
+        setSettings: next => {
+          if (!next || typeof next !== 'object') return;
+          if (next.offset !== undefined) updateSettingSlider('offset', Number(next.offset), false);
+          if (next.notesize !== undefined) updateSettingSlider('notesize', Number(next.notesize), false);
+          if (next.bgdim !== undefined) updateSettingSlider('bgdim', Number(next.bgdim), false);
+          if (next.bgmvol !== undefined) updateSettingSlider('bgmvol', Number(next.bgmvol), false);
+          if (next.hitsound !== undefined) {
+            state.settings.hitsound = Boolean(next.hitsound);
+            if (swHitSound) swHitSound.classList.toggle('on', state.settings.hitsound);
           }
-          const label = document.getElementById('val-offset');
-          if (label) label.textContent = `${value > 0 ? '+' : ''}${value}ms`;
+        },
+        setOffset: ms => {
+          updateSettingSlider('offset', Number(ms) || 0, false);
         },
         finishChartLoading,
         showResult,
@@ -1338,9 +1475,10 @@
       const initAv = makeAvatar();
       document.getElementById('up-avatar').src = initAv;
       document.getElementById('set-acc-avatar-img').src = initAv;
+      state.allSongs = SONGS.map(s => ({ ...s, chapterId: CHAPTERS[0]?.id || 'local' }));
       syncTabSliderPosition(0);
       buildChapterCards();
-      buildSongRows();
+      rebuildChapterSongList(true);
       startBootSequence();
       requestAnimationFrame(mainLoop);
     })();
