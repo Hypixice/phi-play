@@ -62,8 +62,12 @@
 
   <section id="view-title" class="boot-screen">
     <div id="title-logo-text" class="title-logo">biligros</div>
-    <div class="title-tap">点击屏幕开始</div>
+    <div class="title-sub" id="title-sub">PHIGROS IN WEB</div>
+    <div class="title-tap" id="title-tap-text">点击屏幕开始</div>
   </section>
+
+  <!-- 标题页闪屏：课题模式 8s 出画面 / 提前点击时用 -->
+  <div id="title-flash"></div>
 
   <!-- 4. 用户协议弹窗 -->
   <div id="agreement-overlay">
@@ -321,7 +325,6 @@
       <button class="set-tab active" data-tab="play" data-idx="0"><span>游玩</span></button>
       <button class="set-tab" data-tab="account" data-idx="1"><span>账号与统计</span></button>
       <button class="set-tab" data-tab="other" data-idx="2"><span>其他</span></button>
-      <button class="set-tab" data-tab="mod" data-idx="3"><span>MOD</span></button>
     </div>
 
     <!-- TAB 1: 游玩 -->
@@ -389,6 +392,19 @@
             </div>
           </div>
 
+
+          <div class="set-play-pack">
+            <div class="set-play-pack-info">
+              <strong>自定义材质包</strong>
+              <small id="pack-status">当前：默认材质包</small>
+            </div>
+            <div class="set-pack-actions">
+              <input type="file" id="pack-file" accept=".pack,.zip" hidden />
+              <button class="set-pack-btn" type="button" id="btn-pack-import"><span>导入</span></button>
+              <button class="set-pack-btn" type="button" id="btn-pack-reset"><span>还原</span></button>
+            </div>
+          </div>
+
           <div class="set-toggle-row set-slant-step-5">
             <span class="set-item-lbl">全屏显示</span>
             <div class="set-switch" id="sw-fullscreen">
@@ -443,7 +459,7 @@
 
         <div class="set-acc-cloud">
           <p>登录以使用云存档功能</p>
-          <button class="set-cloud-btn" id="btn-cloud-login"><span>TapTap</span></button>
+          <button class="set-cloud-btn" id="btn-cloud-login"><span>bilibili</span></button>
         </div>
       </div>
     </div>
@@ -459,6 +475,17 @@
             <span>Engine : Sim-Phi Core</span>
           </div>
         </div>
+
+        <div class="set-toggle-row set-other-challenge">
+          <span class="set-item-lbl">解锁课题模式</span>
+          <div class="set-switch" id="sw-challenge">
+            <div class="set-switch-check">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4,13 9,18 20,6"/></svg>
+            </div>
+            <div class="set-switch-knob"></div>
+          </div>
+        </div>
+        <div class="set-other-challenge-tip">关闭时标题页为散景光球；解锁后切换为三角网格扫描线，并更换标题曲与入场节奏。</div>
 
         <div class="set-other-links">
           <div class="set-link-row" data-info="audio">
@@ -487,59 +514,6 @@
           <div class="set-copyright">
             <div>Powered by Sim-Phi &amp; Hypixice Studio</div>
             <div>biligros Web Player</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- TAB 4: MOD -->
-    <div class="set-panel" id="set-panel-mod">
-      <div class="set-mod-wrap">
-        <div class="set-mod-card" data-set-mod="mirror">
-          <div class="set-mod-info">
-            <strong>Mirror (镜像模式)</strong>
-            <small>将谱面中所有音符与判定线左右镜像翻转</small>
-          </div>
-          <div class="set-switch" id="sw-mod-mirror">
-            <div class="set-switch-check">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4,13 9,18 20,6"/></svg>
-            </div>
-            <div class="set-switch-knob"></div>
-          </div>
-        </div>
-        <div class="set-mod-card" data-set-mod="autoplay">
-          <div class="set-mod-info">
-            <strong>Auto Play (自动演示)</strong>
-            <small>由系统自动完美演奏当前谱面（不计入成绩）</small>
-          </div>
-          <div class="set-switch" id="sw-mod-autoplay">
-            <div class="set-switch-check">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4,13 9,18 20,6"/></svg>
-            </div>
-            <div class="set-switch-knob"></div>
-          </div>
-        </div>
-        <div class="set-mod-card" data-set-mod="practice">
-          <div class="set-mod-info">
-            <strong>练习模式 (Practice)</strong>
-            <small>允许调整倍速与段落循环练习（不计入成绩）</small>
-          </div>
-          <div class="set-switch" id="sw-mod-practice">
-            <div class="set-switch-check">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4,13 9,18 20,6"/></svg>
-            </div>
-            <div class="set-switch-knob"></div>
-          </div>
-        </div>
-        <div class="set-mod-card set-mod-card--pack">
-          <div class="set-mod-info">
-            <strong>自定义材质包</strong>
-            <small id="pack-status">当前：默认材质包</small>
-          </div>
-          <div class="set-pack-actions">
-            <input type="file" id="pack-file" accept=".pack,.zip" hidden />
-            <button class="set-pack-btn" type="button" id="btn-pack-import"><span>导入</span></button>
-            <button class="set-pack-btn" type="button" id="btn-pack-reset"><span>还原</span></button>
           </div>
         </div>
       </div>

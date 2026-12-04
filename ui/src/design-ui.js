@@ -123,7 +123,9 @@
       songOpsCb: null,
         sfxCb: null,
         chartLoadingActive: false,
-        chartExitTimer: null
+        chartExitTimer: null,
+        bgStyle: 'orb',
+        bootMusicCb: null
       };
 
       function emitSfx(name) {
@@ -180,74 +182,280 @@
       document.getElementById('modal-box').onclick = e => { if (e.target.id === 'modal-box') e.target.classList.remove('open'); };
 
       /* ========================================================================
-         4. 3 层散景光点粒子系统 (小概率超大光晕颜色更实)
+         4. 背景视觉：散景光球（默认，移植自美术资源/phigros.html）
+            与三角网格扫描线（解锁课题模式后）
          ======================================================================== */
       const pCtx = particleCanvas.getContext('2d');
-      const particles = [];
-      let pTimer = 0, pSpawnCd = 0;
+      /** 扫描线（课题模式）用的时间轴 */
+      let scanTime = 0;
+      const CHALLENGE_KEY = 'biligros-challenge';
+      const BG_STYLE_KEY = 'biligros-bgstyle';
 
-      function resizeParticles() {
-        particleCanvas.width = window.innerWidth;
-        particleCanvas.height = window.innerHeight;
+      function challengeUnlocked() {
+        try { return localStorage.getItem(CHALLENGE_KEY) === '1'; } catch (_) { return false; }
       }
-      window.addEventListener('resize', resizeParticles);
-      resizeParticles();
 
-      function spawnParticle(initRandomY = false) {
-        const layer = Math.floor(Math.random() * 3) + 1;
-        const bigger = Math.floor(Math.random() * 22) + 1;
-        let size, sx, sy, baseGhost;
-        if (layer === 1) {
-          size = 16 + Math.random() * 10; sx = -0.2 + Math.random() * 0.4; sy = (0.45 + Math.random() * 0.35) * 1.25; baseGhost = 56 + Math.random() * 14;
-        } else if (layer === 2) {
-          size = 28 + Math.random() * 12; sx = -0.2 + Math.random() * 0.4; sy = (0.45 + Math.random() * 0.35) * 1.25; baseGhost = 44 + Math.random() * 14;
-        } else if (bigger === 22) {
-          // 适度偏大的柔光散景，不再生成半屏巨型白斑
-          size = 52 + Math.random() * 12; sx = -0.22 + Math.random() * 0.44; sy = (0.36 + Math.random() * 0.24) * 1.25; baseGhost = 40 + Math.random() * 12;
-        } else {
-          size = 36 + Math.random() * 14; sx = -0.25 + Math.random() * 0.5; sy = (0.85 + Math.random() * 0.5) * 1.25; baseGhost = 34 + Math.random() * 14;
+      function setChallengeUnlocked(on) {
+        try {
+          if (on) localStorage.setItem(CHALLENGE_KEY, '1');
+          else localStorage.removeItem(CHALLENGE_KEY);
+        } catch (_) { /* 隐私模式忽略 */ }
+        document.body.classList.toggle('challenge-mode', on === true);
+        applyBgStyle();
+        syncChallengeUI();
+      }
+
+      function bgStyle() {
+        if (challengeUnlocked()) {
+          try {
+            const saved = localStorage.getItem(BG_STYLE_KEY);
+            if (saved === 'scan' || saved === 'orb') return saved;
+          } catch (_) { /* 忽略 */ }
+          return 'scan';
         }
-        const maxAge = 460 + Math.random() * 200;
-        particles.push({
-          layer,
-          x: -240 + Math.random() * 480,
-          y: initRandomY ? (-180 + Math.random() * 360) : (-195 + Math.random() * 40),
-          size, sx, sy, baseGhost,
-          seed: Math.random() * 360,
-          age: initRandomY ? Math.random() * maxAge : 0,
-          maxAge
+        return 'orb';
+      }
+
+      /** 画布尺寸跟随窗口：散景光球与扫描线都用后备像素坐标，CSS 负责整体缩放 */
+      function resizeParticles() {
+        const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+        const w = Math.max(320, Math.round(window.innerWidth * dpr));
+        const h = Math.max(240, Math.round(window.innerHeight * dpr));
+        if (particleCanvas.width !== w || particleCanvas.height !== h) {
+          particleCanvas.width = w;
+          particleCanvas.height = h;
+          if (state.bgStyle === 'orb') {
+            orbs.length = 0;
+            seedOrbs();
+          }
+        }
+      }
+
+      function applyBgStyle() {
+        const style = bgStyle();
+        state.bgStyle = style;
+        particleCanvas.classList.toggle('is-scan', style === 'scan');
+        orbs.length = 0;
+        if (style === 'orb') seedOrbs();
+      }
+
+      function syncChallengeUI() {
+        const sw = document.getElementById('sw-challenge');
+        if (sw != null) sw.classList.toggle('on', challengeUnlocked());
+        const sub = document.getElementById('title-sub');
+        if (sub != null) sub.textContent = challengeUnlocked() ? 'CHALLENGE MODE' : 'PHIGROS IN WEB';
+        document.body.classList.toggle('challenge-mode', challengeUnlocked());
+      }
+
+      /* ── 4.1 散景光球（四层 + 稀有光球，参数取自 phigros.html） ───────── */
+      const ORB_TINTS = [
+        [155, 160, 170],
+        [178, 182, 190],
+        [196, 200, 208],
+        [218, 221, 228]
+      ];
+      const SPRITE_SIZE = 256;
+      const orbSprites = [];
+
+      function buildOrbSprites() {
+        orbSprites.length = 0;
+        for (const tint of ORB_TINTS) {
+          const cv = document.createElement('canvas');
+          cv.width = SPRITE_SIZE;
+          cv.height = SPRITE_SIZE;
+          const g = cv.getContext('2d');
+          const c = SPRITE_SIZE / 2;
+          const coreEnd = 0.65 * c;
+          const featherEnd = 0.88 * c;
+          const haloEnd = c;
+          const grd = g.createRadialGradient(c, c, 0, c, c, haloEnd);
+          const [r, gg, b] = tint;
+          grd.addColorStop(0, `rgba(${r},${gg},${b},1)`);
+          grd.addColorStop(coreEnd / haloEnd, `rgba(${r},${gg},${b},0.96)`);
+          grd.addColorStop(featherEnd / haloEnd, `rgba(${r},${gg},${b},0.34)`);
+          grd.addColorStop(0.96, `rgba(${r},${gg},${b},0.08)`);
+          grd.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+          g.fillStyle = grd;
+          g.beginPath();
+          g.arc(c, c, haloEnd, 0, Math.PI * 2);
+          g.fill();
+          orbSprites.push(cv);
+        }
+      }
+      buildOrbSprites();
+
+      const orbs = [];
+      const ORB_TARGET = 15;
+      let rareCooldown = 8;
+      let scanPhase = 0;
+
+      function orbRadiusForTier(tier, minDim) {
+        if (tier === 3) return (0.027 + Math.random() * 0.009) * minDim;
+        if (tier === 1) return (0.008 + Math.random() * 0.007) * minDim;
+        if (tier === 2) return (0.016 + Math.random() * 0.009) * minDim;
+        return (0.013 + Math.random() * 0.009) * minDim;
+      }
+
+      function orbAlphaForTier(tier) {
+        if (tier === 3) return 0.52 + Math.random() * 0.14;
+        if (tier === 1) return 0.18 + Math.random() * 0.14;
+        if (tier === 2) return 0.26 + Math.random() * 0.18;
+        return 0.10 + Math.random() * 0.08;
+      }
+
+      function spawnOrb(tier, spread) {
+        const minDim = Math.min(window.innerWidth, window.innerHeight);
+        const radius = orbRadiusForTier(tier, minDim);
+        let x;
+        let y;
+        if (spread === true) {
+          x = Math.random() * window.innerWidth;
+          y = Math.random() * window.innerHeight;
+        } else {
+          x = Math.random() * window.innerWidth;
+          y = window.innerHeight + radius * 2;
+        }
+        orbs.push({
+          tier,
+          layer: tier === 3 ? 3 : Math.min(3, Math.max(0, tier + (Math.random() < 0.3 ? 1 : 0))),
+          x,
+          y,
+          radius,
+          alpha: orbAlphaForTier(tier),
+          vy: -(0.55 + Math.random() * 0.9) * (tier === 1 ? 1.7 : 1) * (minDim / 900),
+          vx: -0.18 + Math.random() * 0.36,
+          wobbleSeed: Math.random() * Math.PI * 2,
+          wobbleAmp: 0.35 + Math.random() * 0.75,
+          age: 0,
+          life: 26 + Math.random() * 22
         });
       }
-      for (let i = 0; i < 22; i++) spawnParticle(true);
+
+      function seedOrbs() {
+        orbs.length = 0;
+        for (let i = 0; i < ORB_TARGET; i++) {
+          const roll = Math.random();
+          const tier = roll > 0.86 ? 2 : roll > 0.62 ? 1 : 0;
+          spawnOrb(tier, true);
+        }
+      }
+
+      function stepOrbs(dt) {
+        const W = particleCanvas.width;
+        const H = particleCanvas.height;
+        pCtx.clearRect(0, 0, W, H);
+        rareCooldown -= dt;
+
+        if (orbs.length < ORB_TARGET) {
+          const roll = Math.random();
+          spawnOrb(roll > 0.86 ? 2 : roll > 0.62 ? 1 : 0, false);
+        }
+        if (rareCooldown <= 0) {
+          rareCooldown = 15;
+          if (Math.random() < 0.15 && !orbs.some(o => o.tier === 3)) spawnOrb(3, false);
+        }
+
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        for (let i = orbs.length - 1; i >= 0; i--) {
+          const o = orbs[i];
+          o.age += dt;
+          o.y += o.vy * dt * 60 * (1 / dpr);
+          o.x += (o.vx * 60 * dt + Math.sin(o.age * 0.8 + o.wobbleSeed) * o.wobbleAmp * 0.35) / dpr;
+          // 边缘淡入淡出
+          const fadeIn = Math.min(1, o.age / 1.6);
+          const fadeOut = Math.min(1, Math.max(0, (o.life - o.age) / 2.4));
+          if (o.age > o.life || o.y < -o.radius * 4) {
+            orbs.splice(i, 1);
+            continue;
+          }
+          const size = o.radius * 2.15 * 2;
+          const sprite = orbSprites[Math.min(3, o.layer)];
+          pCtx.globalAlpha = o.alpha * fadeIn * fadeOut;
+          pCtx.drawImage(sprite, o.x - size / 2, o.y - size / 2, size, size);
+        }
+        pCtx.globalAlpha = 1;
+      }
+
+      /* ── 4.2 三角网格扫描线（phispler trigrid 的 2D 近似） ─────────────── */
+
+      function stepScanlines(dt) {
+        const ctx = pCtx;
+        if (!ctx) return;
+        // 与光球同一坐标系：用后备像素尺寸，CSS 再整体缩放到屏幕
+        const W = particleCanvas.width;
+        const H = particleCanvas.height;
+        ctx.clearRect(0, 0, W, H);
+
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, '#0b1113');
+        bg.addColorStop(0.55, '#0f1b1d');
+        bg.addColorStop(1, '#070c0e');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        scanTime += dt;
+        const bandY = ((scanTime * 0.16) % 1.25 - 0.12) * H;
+        const cell = Math.max(30, Math.min(W, H) / 15);
+        const cols = Math.ceil(W / cell) + 2;
+        const rows = Math.ceil(H / cell) + 2;
+        const drift = scanTime * 0.4;
+        const bandH = H * 0.16;
+
+        // pass 1：整张三角网格（基础态 + 亮带附近，各自单次 stroke）
+        const base = new Path2D();
+        const hot = new Path2D();
+        for (let ry = 0; ry < rows; ry++) {
+          for (let rx = 0; rx < cols; rx++) {
+            const x = rx * cell + Math.sin((ry * 0.62 + drift) * 0.9) * cell * 0.24;
+            const y = ry * cell + Math.cos((rx * 0.55 - drift) * 0.8) * cell * 0.24;
+            const near = Math.abs(y + cell * 0.5 - bandY) < bandH;
+            const target = near ? hot : base;
+            target.moveTo(x, y);
+            target.lineTo(x + cell, y);
+            target.lineTo(x, y + cell);
+            target.closePath();
+            target.moveTo(x + cell, y);
+            target.lineTo(x + cell, y + cell);
+            target.lineTo(x, y + cell);
+            target.closePath();
+          }
+        }
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(96,220,205,0.13)';
+        ctx.stroke(base);
+        ctx.strokeStyle = 'rgba(168,255,246,0.34)';
+        ctx.stroke(hot);
+
+        // pass 2：水平扫描线（单次 stroke）
+        const scan = new Path2D();
+        for (let y = 0; y < H; y += 4) {
+          scan.moveTo(0, y + 0.5);
+          scan.lineTo(W, y + 0.5);
+        }
+        ctx.strokeStyle = 'rgba(150,255,240,0.045)';
+        ctx.stroke(scan);
+
+        // pass 3：扫过的亮带
+        const sweep = ctx.createLinearGradient(0, bandY - bandH, 0, bandY + bandH);
+        sweep.addColorStop(0, 'rgba(120,240,225,0)');
+        sweep.addColorStop(0.45, 'rgba(150,255,240,0.13)');
+        sweep.addColorStop(0.5, 'rgba(210,255,252,0.2)');
+        sweep.addColorStop(1, 'rgba(120,240,225,0)');
+        ctx.fillStyle = sweep;
+        ctx.fillRect(0, bandY - bandH, W, bandH * 2);
+
+        // pass 4：压暗四角
+        const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.26, W / 2, H / 2, Math.max(W, H) * 0.72);
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(1, 'rgba(0,0,0,0.62)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, W, H);
+      }
+
 
       function stepParticles(dt) {
-        pTimer += dt; pSpawnCd -= dt;
-        if (particles.length < 26 && pSpawnCd <= 0) {
-          spawnParticle(false);
-          pSpawnCd = 0.26 + Math.random() * 0.26;
-        }
-        const W = particleCanvas.width, H = particleCanvas.height;
-        pCtx.clearRect(0, 0, W, H);
-        const s = dt * 60;
-        for (let i = particles.length - 1; i >= 0; i--) {
-          const p = particles[i];
-          p.age += 0.5 * s;
-          p.y += (p.sy / 2) * s;
-          p.x += (p.sx + Math.cos((pTimer * 20 + p.seed) * Math.PI / 180) * p.layer * 0.15) * 0.14 * s;
-          if (p.y > 205 || p.age >= p.maxAge) { particles.splice(i, 1); continue; }
-          const ghost = 100 - (100 - p.baseGhost) * Math.sin(Math.PI * (p.age / p.maxAge));
-          const alpha = Math.max(0, Math.min(1, (100 - ghost) / 100)) * 0.42;
-          const cx = ((p.x + 240) / 480) * W;
-          const cy = ((180 - p.y) / 360) * H;
-          const rad = (p.size / 360) * H * 0.46;
-          const grd = pCtx.createRadialGradient(cx, cy, 0, cx, cy, rad);
-          grd.addColorStop(0, `rgba(255,255,255,${alpha})`);
-          grd.addColorStop(0.66, `rgba(255,255,255,${alpha * 0.88})`);
-          grd.addColorStop(0.86, `rgba(255,255,255,${alpha * 0.28})`);
-          grd.addColorStop(1, 'rgba(255,255,255,0)');
-          pCtx.fillStyle = grd;
-          pCtx.beginPath(); pCtx.arc(cx, cy, rad, 0, Math.PI * 2); pCtx.fill();
-        }
+        if (state.bgStyle === 'scan') stepScanlines(dt);
+        else stepOrbs(dt);
       }
 
       /* ========================================================================
@@ -277,6 +485,16 @@
         }, 760);
       }
 
+      function triggerTitleFlash() {
+        const flash = document.getElementById('title-flash');
+        if (flash == null) return;
+        flash.classList.remove('burst');
+        // 强制回流，保证连续两次点击也能重放动画
+        void flash.offsetWidth;
+        flash.classList.add('burst');
+        window.setTimeout(() => flash.classList.remove('burst'), 520);
+      }
+
       function startBootSequence() {
         clearBootTimers();
         state.view = 'studio';
@@ -286,44 +504,58 @@
         titleEl.classList.remove('active');
         agreeOverlay.classList.remove('open');
         setBgStatic(CHAPTERS[state.chapExpanded].cover);
+        syncChallengeUI();
+        // 标题曲从「工作室」这一屏就开始响，音量由小到大渐强
+        try { if (typeof state.bootMusicCb === 'function') state.bootMusicCb('start'); } catch (_) {}
         requestAnimationFrame(() => studioEl.classList.add('active'));
-        state.bootTimers.push(setTimeout(() => advanceToWarning(), 2600));
+        state.bootTimers.push(setTimeout(() => advanceToWarning(false), 2600));
       }
 
-      function advanceToWarning() {
+      function advanceToWarning(early) {
         if (state.view !== 'studio') return;
         clearBootTimers();
         state.view = 'warning';
         studioEl.classList.remove('active');
+        if (early === true) {
+          advanceToTitle(true);
+          return;
+        }
         state.bootTimers.push(setTimeout(() => {
           warnEl.classList.add('active');
-          state.bootTimers.push(setTimeout(() => advanceToTitle(), 3400));
+          // 2.6s（工作室）+ 0.6s（过渡）+ 4.8s（警告）= 8.0s 出标题页
+          state.bootTimers.push(setTimeout(() => advanceToTitle(false), 4800));
         }, 600));
       }
 
-      function advanceToTitle() {
-        if (state.view !== 'warning') return;
+      function advanceToTitle(early) {
+        if (state.view !== 'warning' && state.view !== 'studio') return;
         clearBootTimers();
         state.view = 'title';
+        studioEl.classList.remove('active');
         warnEl.classList.remove('active');
         if (CHAPTERS[state.chapExpanded]) setBgStatic(CHAPTERS[state.chapExpanded].cover);
+        if (early === true) {
+          // 提前跳过：音乐不足 8s 就补到 8s，接着按 8s → 结尾循环
+          try { if (typeof state.bootMusicCb === 'function') state.bootMusicCb('jump'); } catch (_) {}
+        }
+        triggerTitleFlash();
         state.bootTimers.push(setTimeout(() => {
           bootMask.classList.add('revealed');
           particleCanvas.classList.add('visible');
           titleEl.classList.add('active');
+          syncChallengeUI();
           try { if (typeof state.viewCb === 'function') state.viewCb('title'); } catch (_) {}
           setTimeout(() => {
             if (state.view === 'title' && !agreementAccepted()) agreeOverlay.classList.add('open');
           }, 260);
-        }, 600));
+        }, early === true ? 70 : 620));
       }
 
       function enterChapterWithBlackFade() {
         if (state.isFadingBlack) return;
         clearBootTimers();
         agreeOverlay.classList.remove('open');
-        // 开屏三段（工作室 → 警告 → 标题）与「点击屏幕开始」都不出声，
-        // 进入章节页的音乐交给 audio.ts 的 chapterBgm，避免一次点击叠两层音效
+        try { if (typeof state.bootMusicCb === 'function') state.bootMusicCb('stop'); } catch (_) {}
         try { if (typeof state.loadingCb === 'function') state.loadingCb(); } catch (_) {}
         runBlackoutTransition(() => {
           titleEl.classList.remove('active');
@@ -331,8 +563,15 @@
         });
       }
 
-      studioEl.addEventListener('click', () => { advanceToWarning(); });
-      warnEl.addEventListener('click', () => { advanceToTitle(); });
+      // 协议没同意之前不允许跳过工作室/警告页；同意之后点这两屏直接进「点击屏幕开始」
+      studioEl.addEventListener('click', () => {
+        if (!agreementAccepted()) return;
+        advanceToTitle(true);
+      });
+      warnEl.addEventListener('click', () => {
+        if (!agreementAccepted()) return;
+        advanceToTitle(true);
+      });
 
       titleEl.addEventListener('click', e => {
         if (e.target.closest('#agreement-overlay')) return;
@@ -372,6 +611,16 @@
           state.view = 'declined';
         }, 650);
       });
+
+      // 课题模式开关（设置 → 其他）
+      const challengeSwitch = document.getElementById('sw-challenge');
+      if (challengeSwitch != null) {
+        challengeSwitch.addEventListener('click', e => {
+          e.stopPropagation();
+          setChallengeUnlocked(!challengeUnlocked());
+          showToast(challengeUnlocked() ? '课题模式已解锁：背景切换为扫描线' : '课题模式已关闭：背景回到散景光球');
+        });
+      }
 
       /* ========================================================================
          6. 背景控制
@@ -804,6 +1053,9 @@
         const nearest = Math.round(clamped);
         if (force || nearest !== state.curSongIdx) syncHighlightSong(nearest, !force);
 
+        // 每次布局都对一次高亮几何，保证与工具栏同宽同斜边
+        syncHighlightGeometry();
+
         for (let i = 0; i < state.songList.length; i++) {
           const rowCenterY = offsetToCenterY(i - state.songPos, focusY, H);
           const y = rowCenterY - H * 0.037;
@@ -1105,10 +1357,26 @@
       const settingsViewEl = document.getElementById('view-settings');
       const tabSliderEl = document.getElementById('set-tab-slider');
 
+      /* 让选中高亮的可视左右边界与上方 .song-toolbar 完全一致：
+         两者都是 skewX(-14°)，只要把「包围盒」对齐，斜边就是同一条线。 */
+      function syncHighlightGeometry() {
+        const hl = document.getElementById('song-highlight-fixed');
+        const tb = document.querySelector('.song-toolbar');
+        if (hl == null || tb == null) return;
+        const tr = tb.getBoundingClientRect();
+        if (tr.width <= 0) return;
+        const hh = hl.getBoundingClientRect().height;
+        const tan = Math.tan(14 * Math.PI / 180);
+        hl.style.left = (tr.left + (hh / 2) * tan).toFixed(2) + 'px';
+        hl.style.width = Math.max(120, tr.width - hh * tan).toFixed(2) + 'px';
+      }
+      window.addEventListener('resize', () => syncHighlightGeometry());
+
       function syncTabSliderPosition(idx) {
+        // 只剩 游玩 / 账号与统计 / 其他 三个 tab；只有「游玩」是长斜边（延伸到谱面左侧）
         const isWide = idx !== 0;
         const barWidthVw = isWide ? 76 : 39;
-        const singleTabWidthVw = barWidthVw / 4;
+        const singleTabWidthVw = barWidthVw / 3;
         tabSliderEl.style.width = singleTabWidthVw + 'vw';
         tabSliderEl.style.transform = `translateX(${(idx * 100).toFixed(2)}%)`;
       }
@@ -1120,6 +1388,8 @@
 
         tabs.forEach(t => t.classList.toggle('active', t === activeTab));
         document.querySelectorAll('.set-panel').forEach(p => p.classList.toggle('active', p.id === 'set-panel-' + tabKey));
+        // 用户要求：只有「游玩」设置页是贯穿到谱面左侧的长斜边背景，其他页只到 tab 栏长度
+        // 只有「游玩」页是短斜边（背景只铺到 tab 栏长度），账号/其他页背景展开
         settingsViewEl.classList.toggle('wide-mode', tabKey !== 'play');
         syncTabSliderPosition(idx);
         // 打击测试区只在「游玩」tab 前台时才跑，别在账号/其他/MOD 页空转放音
@@ -1130,6 +1400,7 @@
         const fromView = state.view;
         runSceneLoading(() => {
           state.prevViewBeforeSettings = fromView;
+          syncHighlightGeometry();
           syncModUI();
           setSettingsTab('play');
           switchView('settings');
@@ -1308,6 +1579,7 @@
         };
       });
 
+      // 设置页的 MOD 面板已按需求删除，这里保留是为了老缓存/未来复用时不报错
       document.querySelectorAll('.set-mod-card[data-set-mod]').forEach(card => {
         card.onclick = () => {
           const k = card.dataset.setMod;
@@ -1525,6 +1797,7 @@
             document.getElementById('set-st-phi').textContent = cur.phi;
           }
         },
+        onBootMusic: cb => { state.bootMusicCb = typeof cb === 'function' ? cb : null; },
         onPlayStart: cb => { state.playCb = cb; },
         onViewChange: cb => { state.viewCb = typeof cb === 'function' ? cb : null; },
         onLoading: cb => { state.loadingCb = typeof cb === 'function' ? cb : null; },
@@ -1572,6 +1845,10 @@
       syncTabSliderPosition(0);
       buildChapterCards();
       rebuildChapterSongList(true);
+      applyBgStyle();
+      syncChallengeUI();
+      resizeParticles();
+      window.addEventListener('resize', resizeParticles);
       startBootSequence();
       requestAnimationFrame(mainLoop);
     })();

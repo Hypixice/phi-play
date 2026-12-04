@@ -97,6 +97,8 @@ export async function precache(urls: readonly string[], onProgress?: (done: numb
 
 /** UI 层所有静态资源清单（与 ui/public 下保持一致） */
 export const AUDIO_FILES = [
+  'title',
+  'chapter',
   'ui-click',
   'ui-expand',
   'ui-start',
@@ -104,9 +106,7 @@ export const AUDIO_FILES = [
   'ui-pause',
   'ui-pause-back',
   'ui-result',
-  'ui-touch-start',
-  'calibration',
-  'chapter'
+  'ui-touch-start'
 ] as const;
 
 export function audioUrl(name: string): string {

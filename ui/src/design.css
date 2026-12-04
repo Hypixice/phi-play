@@ -1527,7 +1527,7 @@
       bottom: 0;
       left: -14vw;
       width: calc(70.5vw - 44.4vh * var(--tan14));
-      background: rgba(0, 0, 0, 0.58);
+      background: rgba(0, 0, 0, 0.46);
       transform: skewX(var(--slant));
       pointer-events: none;
       transition: width 440ms var(--ease-out-quart);
@@ -1562,7 +1562,7 @@
       top: -0.7vh;
       bottom: -0.7vh;
       left: 0;
-      width: 25%;
+      width: 33.3333%;
       background: #ffffff;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
       z-index: 1;
@@ -1639,7 +1639,8 @@
       width: 31vw;
     }
 
-    /* 沿 -14° 斜边增加每行递增斜度偏移 */
+    /* 用户要求：选项不跟斜边做阶梯缩进，统一固定左对齐，只让下方背景随斜边延长 */
+    /* 每一行都按斜边往右下退，视觉上贴着那条 14° 斜线 */
     .set-slant-step-0 { margin-left: 6.0vw; }
     .set-slant-step-1 { margin-left: 4.8vw; }
     .set-slant-step-2 { margin-left: 3.6vw; }
@@ -1851,9 +1852,12 @@
     .set-acc-wrap {
       position: fixed;
       top: 14vh;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 78vw;
+      /* 原来左右居中：和左侧斜边背景的左缘对不齐，看着「错位」。
+         改成固定左边，宽度跟游玩页内容区一致，右缘自然落在斜边上。 */
+      left: calc(9.5vw + 1.6vw);
+      transform: none;
+      /* 右缘贴在展开后的底部斜边背景上（非游玩页背景是 107.5vw 那档） */
+      width: calc(107.5vw - 44.4vh * var(--tan14) - 24.6vw);
       display: flex;
       flex-direction: column;
       gap: 1.8vh;
@@ -1915,7 +1919,9 @@
     .set-acc-profile {
       display: flex;
       align-items: flex-end;
-      margin-left: -1.2vh;
+      /* 负掉 .set-acc-left 的 padding-left，让黑色名称条的头部与卡片左缘齐平 */
+      margin-left: -3.4vh;
+      margin-right: -3.4vh;
     }
 
     .set-acc-namebar {

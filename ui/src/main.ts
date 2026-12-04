@@ -15,7 +15,8 @@ import {
   silenceUi,
   sfx,
   songPreview,
-  titleBgm
+  titleBgm,
+  attractionBgm
 } from './audio';
 import { chapters, coverFor, placeholderCover, type Chapter } from './chapters';
 import { importChartFile } from './chart-import';
@@ -74,6 +75,8 @@ interface PhigrosUiBridge {
   /** 选曲页「操作」弹窗：delete / clear-score / move */
   onSongOps(cb: (chartId: string, action: string) => void): void;
   onPause(cb: (paused: boolean) => void): void;
+  /** 开屏音乐：start（工作室开始渐强）/ jump（提前跳过补到 8s）/ stop */
+  onBootMusic(cb: (action: string) => void): void;
   syncPaused(paused: boolean): void;
   onQuit(cb: () => void): void;
   onUiSfx(cb: (name: string) => void): void;
@@ -468,7 +471,8 @@ async function finishPlay(song: UiSong, diffKey: string, result: PlayResult, mod
       .reduce((max, score) => Math.max(max, score.score), 0)
   );
   const unranked = mods.autoplay === true || mods.practice === true;
-  if (!unranked && result.finished && result.maxCombo > 0) {
+  // 只记录最佳分数：打得比历史最好成绩差就完全不落库（连 acc/grade 也不刷新）
+  if (!unranked && result.finished && result.maxCombo > 0 && result.score > previousBest) {
     await storage.putScore({
       chartId: song.id,
       diff: diffKey,
@@ -501,6 +505,21 @@ async function finishPlay(song: UiSong, diffKey: string, result: PlayResult, mod
 }
 
 /** 全局界面按钮音效（补充所有按钮、开关、卡片、折叠栏的点击声，避免与专项音效重复触发） */
+/** 开屏音乐：工作室就开始渐强，提前跳过时补到 8s */
+function bindBootMusic(): void {
+  ui.onBootMusic?.(action => {
+    if (action === 'start') {
+      if (sfx.isUnlocked) attractionBgm.start(8, 5200);
+      return;
+    }
+    if (action === 'jump') {
+      attractionBgm.jumpToTitlePoint(8);
+      return;
+    }
+    if (action === 'stop') void attractionBgm.stop(420);
+  });
+}
+
 function bindButtonSounds(): void {
   const skipSelector = [
     '#btn-start-play',
@@ -768,6 +787,10 @@ function boot(): void {
   // 首次手势解锁音频（注意：若点击的是标题页本身，即将进入黑场进章节，绝不能在这里拉起标题 BGM）
   const unlock = (event: PointerEvent): void => {
     sfx.unlock();
+    // 浏览器禁止无声自动播放：首次手势之前开屏音乐没能起，这里补一次
+    if (!attractionBgm.currentTime() || attractionBgm.currentTime() < 8) {
+      attractionBgm.start(8, 1800);
+    }
     window.removeEventListener('pointerdown', unlock, true);
     void sfx.warm(['ui-click', 'ui-switch', 'ui-start', 'ui-pause', 'ui-expand', 'ui-pause-back']);
     const target = event.target as HTMLElement | null;
@@ -911,6 +934,7 @@ function boot(): void {
   buildHitTest();
   bindPackUpload();
   bindButtonSounds();
+  bindBootMusic();
   bindParallax();
   mountDevTools();
 

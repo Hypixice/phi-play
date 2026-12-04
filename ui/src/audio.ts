@@ -172,6 +172,11 @@ export class LoopedBgm {
     this.baseVolume = defaultVolume;
   }
 
+  /** 子类（AttractionBgm）需要拿到原生元素做段落循环 */
+  protected rawAudio(): HTMLAudioElement | null {
+    return this.audio;
+  }
+
   private get targetVolume(): number {
     return Math.min(1, Math.max(0, this.baseVolume * masterMusicScale));
   }
@@ -230,9 +235,70 @@ export class LoopedBgm {
       this.audio.volume = this.targetVolume;
     }
   }
+
+  /** 立即把当前 BGM 跳到某个时间点（秒）。标题曲的「提前点击跳到 8s」用它 */
+  seek(seconds: number): void {
+    if (this.audio == null || !Number.isFinite(seconds)) return;
+    try {
+      this.audio.currentTime = Math.max(0, seconds);
+    } catch {
+      /* 元数据还没加载好，忽略 */
+    }
+  }
+
+  currentTime(): number {
+    return this.audio?.currentTime ?? 0;
+  }
+}
+
+/**
+ * 标题曲：从工作室就开始播，音量由小到大渐强；
+ * 到 8s 出现「点击屏幕开始」，之后只在 8s → 结尾之间循环（原曲 2:20）。
+ */
+export class AttractionBgm extends LoopedBgm {
+  private loopFrom = 8;
+  private guardTimer = 0;
+
+  start(loopFromSec = 8, fadeInMs = 4200): void {
+    this.loopFrom = loopFromSec;
+    // 先同步占位，真正的异步加载交给 play()
+    void this.playWithLoop('title', loopFromSec, fadeInMs);
+  }
+
+  private async playWithLoop(name: string, loopFromSec: number, fadeInMs: number): Promise<void> {
+    await this.play(name, false, fadeInMs);
+    const audio = this.rawAudio();
+    if (audio == null) return;
+    window.clearInterval(this.guardTimer);
+    // 手动做「8s → 结尾」的循环：到尾巴前 0.25s 跳回 8s
+    this.guardTimer = window.setInterval(() => {
+      const el = this.rawAudio();
+      if (el == null) return;
+      if (!Number.isFinite(el.duration) || el.duration <= loopFromSec + 2) return;
+      if (el.currentTime >= el.duration - 0.25) {
+        try {
+          el.currentTime = loopFromSec;
+        } catch {
+          /* 忽略 */
+        }
+      }
+    }, 120);
+  }
+
+  /** 提前点击跳过工作室/警告时调用：不足 8s 就补到 8s */
+  jumpToTitlePoint(loopFromSec = 8): void {
+    if (this.currentTime() < loopFromSec) this.seek(loopFromSec);
+  }
+
+  async stop(fadeMs = 260): Promise<void> {
+    window.clearInterval(this.guardTimer);
+    this.guardTimer = 0;
+    await super.stop(fadeMs);
+  }
 }
 
 export const titleBgm = new LoopedBgm(0.5);
+export const attractionBgm = new AttractionBgm(0.55);
 export const chapterBgm = new LoopedBgm(0.45);
 export const resultBgm = new LoopedBgm(0.48);
 
@@ -469,6 +535,7 @@ export const songPreview = new SongPreview();
 export function setMasterMusicVolume(ratio: number): void {
   masterMusicScale = Math.min(1, Math.max(0, Number.isFinite(ratio) ? ratio : 1));
   titleBgm.syncMasterVolume();
+  attractionBgm.syncMasterVolume();
   chapterBgm.syncMasterVolume();
   resultBgm.syncMasterVolume();
   songPreview.syncMasterVolume();
@@ -480,7 +547,9 @@ export async function enterView(name: string, chart?: StoredChart): Promise<void
     void songPreview.stop();
     void chapterBgm.stop();
     void resultBgm.stop();
-    if (sfx.isUnlocked) await titleBgm.play('ui-touch-start', true);
+    // 标题曲由开屏直接起播（AttractionBgm.start），这里不再重复播，
+    // 只保证从别的视图绕回来时也能接上
+    if (sfx.isUnlocked && attractionBgm.currentTime() <= 0) attractionBgm.start(8);
     return;
   }
   if (name === 'song') {
@@ -512,6 +581,7 @@ export async function enterView(name: string, chart?: StoredChart): Promise<void
 export async function silenceUi(): Promise<void> {
   await Promise.all([
     titleBgm.stop(220),
+    attractionBgm.stop(220),
     chapterBgm.stop(220),
     resultBgm.stop(220),
     songPreview.stop(220)
