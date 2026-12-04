@@ -386,8 +386,9 @@ export class SettingsHitTest {
       : tick < 0.8
         ? 0.9 - (0.1 * (tick - 0.5)) / 0.3
         : 0.8 - (0.1 * (tick - 0.8)) / 0.2;
-    const pSize = (screenH / 44) * 3.2 * sizeCurve;
-    const baseTravel = screenH * 1.1 * hitParticleTravel(tick) * (HIT_FX_MS / 1000);
+    // 与 engine/src/index.ts 的 HIT_PARTICLE_SIZE / HIT_PARTICLE_SPREAD 保持一致（3.2/1.1 → 1.6/0.55）
+    const pSize = (screenH / 44) * 1.6 * sizeCurve;
+    const baseTravel = screenH * 0.55 * hitParticleTravel(tick) * (HIT_FX_MS / 1000);
     ctx.fillStyle = 'rgba(255, 236, 160, 0.92)';
     ctx.globalAlpha = Math.max(0, 1 - tick);
     for (const p of burst.particles) {

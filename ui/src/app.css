@@ -134,8 +134,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 4.4vh;
-  min-width: 3.2vh;
+  height: 6.0vh;
+  min-width: 4.4vh;
   margin-left: 8px;
 }
 
@@ -200,31 +200,34 @@ textarea,
   box-shadow: inset 2.2vh 0 1.4vh -1.0vh rgba(0, 0, 0, 0.36) !important;
 }
 
-/* --------------------------- 选曲界面透明度对齐 p3 与美术资源 SVG（0.41 / 0.22） */
+/* --------------------------- 选曲界面透明度：按用户反馈整体再压深一档 */
 
 .song-left-backdrop {
-  background: rgba(0, 0, 0, 0.22) !important;
+  background: rgba(0, 0, 0, 0.44) !important;
   box-shadow: 0 0 28px rgba(0, 0, 0, 0.16) !important;
 }
 
 .song-toolbar {
-  background: rgba(0, 0, 0, 0.41) !important;
+  background: rgba(0, 0, 0, 0.6) !important;
   box-shadow: 0 0 0 0.7vh rgba(0, 0, 0, 0.12), 0 6px 20px rgba(0, 0, 0, 0.26) !important;
 }
 
 .focus-dark-bg {
-  background: rgba(0, 0, 0, 0.42) !important;
-  box-shadow: 0 0 0 0.75vh rgba(0, 0, 0, 0.12), 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+  background: rgba(0, 0, 0, 0.66) !important;
+  /* 大半径外扩的柔和阴影，取代原来那条硬边 */
+  box-shadow:
+    0 0 34px 6px rgba(0, 0, 0, 0.36),
+    0 14px 54px 10px rgba(0, 0, 0, 0.46) !important;
 }
 
 .score-bar {
-  background: rgba(0, 0, 0, 0.42) !important;
+  background: rgba(0, 0, 0, 0.62) !important;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.26) !important;
 }
 
 .mod-tab {
-  background: rgba(0, 0, 0, 0.26) !important;
-  border-color: rgba(255, 255, 255, 0.06) !important;
+  background: rgba(0, 0, 0, 0.52) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 .mod-tab.active {
@@ -237,6 +240,33 @@ textarea,
 .mod-tab.active svg {
   color: #0b0d11 !important;
   stroke: #0b0d11 !important;
+}
+
+/* ---------------------------------------------------- 标题页光晕（对齐原版 p4） */
+
+#view-title {
+  /* 原版是「几乎全黑 + 一圈很淡的冷色光晕」，不是纯黑也不是亮底 */
+  background:
+    radial-gradient(ellipse 46% 30% at 50% 46%, rgba(120, 190, 255, 0.17) 0%, rgba(60, 120, 200, 0.06) 45%, transparent 72%),
+    rgba(0, 0, 0, 0.28) !important;
+}
+
+#title-logo-text.title-logo {
+  font-weight: 300;
+  letter-spacing: 0.085em;
+  /* 白色主光 + 两层极淡青色外扩，比原来的高饱和蓝更接近原版 */
+  text-shadow:
+    0 0 16px rgba(255, 255, 255, 0.95),
+    0 0 40px rgba(200, 235, 255, 0.62),
+    0 0 86px rgba(96, 176, 255, 0.38),
+    0 0 140px rgba(56, 132, 255, 0.22) !important;
+}
+
+.title-tap {
+  color: rgba(255, 255, 255, 0.86) !important;
+  font-size: 15px !important;
+  letter-spacing: 0.34em !important;
+  text-shadow: 0 0 14px rgba(160, 210, 255, 0.42) !important;
 }
 
 /* ---------------------------------------------------- 结算页排版（对齐原版 p9） */
@@ -308,13 +338,15 @@ textarea,
   display: block;
 }
 
-/* -------------------------------------- 设置页「MOD」斜切卡片阶梯对齐（修复 p7） */
+/* -------------------------------------- 设置页「MOD」卡片：全部满宽、只沿斜切排齐 */
 
-/* 每张卡高 8.6vh + 间距 2.4vh = 11.0vh，沿 -14° 斜线每行递减 11.0 * tan(14°) ≈ 2.74vh */
-.set-mod-wrap .set-mod-card:nth-child(1) { margin-left: 4.11vh; }
-.set-mod-wrap .set-mod-card:nth-child(2) { margin-left: 1.37vh; }
-.set-mod-wrap .set-mod-card:nth-child(3) { margin-left: -1.37vh; }
-.set-mod-wrap .set-mod-card:nth-child(4) { margin-left: -4.11vh; }
+/* 曾经用过 nth-child 阶梯 margin-left 让左边缘贴 -14° 斜线，副作用是每张卡
+   宽度递减、右边缘缩成台阶，用户反馈「卡片右侧没斜着」。改回统一满宽，
+   右边缘就是同一条斜切边。 */
+.set-mod-wrap .set-mod-card {
+  margin-left: 0 !important;
+  width: 100% !important;
+}
 
 /* 父级 .set-mod-card 已经带 skewX(-14deg)，内部开关不能二次叠加斜切 */
 .set-mod-card .set-switch {
@@ -381,4 +413,70 @@ textarea,
 #chart-loading.to-play #cl-curtain {
   opacity: 0 !important;
   transition: opacity 760ms ease !important;
+}
+
+/* ------------------------------------ 选曲页操作弹窗 */
+.song-ops-btn {
+  min-width: 8.4vh;
+  height: 3.2vh;
+  padding: 0 1.4vh;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 1.4vh;
+  transform: skewX(var(--unslant));
+}
+.song-ops-btn:hover { background: rgba(255, 255, 255, 0.3); }
+
+/* ------------------------------------ 开发者选项面板 */
+#dev-panel {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  z-index: 12000;
+  width: 268px;
+  padding: 12px 14px 10px;
+  background: rgba(8, 10, 14, 0.9);
+  border-left: 2px solid #7fd4ff;
+  color: #eef2f7;
+  font-size: 12px;
+  display: none;
+}
+#dev-panel.open { display: block; }
+#dev-panel .dev-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  margin-bottom: 10px;
+}
+#dev-panel .dev-close {
+  width: 20px;
+  height: 20px;
+  line-height: 1;
+  color: #fff;
+  background: transparent;
+  font-size: 16px;
+}
+#dev-panel .dev-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 7px 0;
+}
+#dev-panel .dev-row > span { width: 56px; opacity: 0.78; }
+#dev-panel .dev-row > b { width: 44px; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+#dev-panel input.dev-range { flex: 1; height: 3px; accent-color: #7fd4ff; }
+#dev-panel .dev-hint {
+  margin: 10px 0 8px;
+  font-size: 11px;
+  line-height: 1.55;
+  opacity: 0.62;
+}
+#dev-panel .dev-reset {
+  width: 100%;
+  height: 26px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 12px;
 }

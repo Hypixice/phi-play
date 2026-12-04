@@ -72,7 +72,9 @@
       inset: 0;
       background-size: cover;
       background-position: center;
-      filter: blur(24px) brightness(var(--bg-brightness));
+      /* 模糊在 JS 里预生成（design-ui.js preblurCover），这里只保留很小的半径
+         用来抹掉小图放大的锯齿，不再每帧跑大半径高斯 */
+      filter: blur(10px) brightness(var(--bg-brightness));
       transform: scale(1.12);
       will-change: mask-image, -webkit-mask-image, opacity, background-image;
     }
@@ -958,7 +960,8 @@
 
     #song-highlight-fixed {
       position: fixed;
-      top: 42vh;
+      /* 原来 42vh：选中条偏下，和右侧曲绘的视觉重心对不齐，整体再上移 4vh */
+      top: 38vh;
       left: calc(13.6vw - 42vh * var(--tan14));
       width: 33.4vw;
       height: 10.6vh;
@@ -975,7 +978,11 @@
       inset: 0;
       background: rgba(8, 8, 10, 0.94);
       transform: skewX(var(--slant));
-      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.62);
+      /* 原来是 0 8px 26px：斜切元素上的小半径阴影会被压成一条硬边，
+         看起来像多贴了一块黑片。改成大半径多层外扩，才是「扩散的阴影」。 */
+      box-shadow:
+        0 0 34px 6px rgba(0, 0, 0, 0.42),
+        0 12px 52px 10px rgba(0, 0, 0, 0.5);
     }
 
     .focus-text-col {
@@ -1290,9 +1297,11 @@
     #pause-overlay {
       position: fixed;
       inset: 0;
-      z-index: 500;
-      background: rgba(0, 0, 0, 0.55);
-      backdrop-filter: blur(8px);
+      /* 必须压在宿主播放层（.phiplay-player-overlay，z-index 9000）之上，否则 iframe 会盖住按钮 */
+      z-index: 9500;
+      /* 对齐原版 p6：暂停时只有「背景变暗 + 模糊」，没有任何色块/横条 */
+      background: rgba(0, 0, 0, 0.22);
+      backdrop-filter: blur(16px) saturate(0.9);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1304,19 +1313,30 @@
     #pause-overlay.open { opacity: 1; pointer-events: auto; }
 
     .pause-band {
-      width: 100vw;
-      height: 18vh;
-      min-height: 92px;
-      background: rgba(0, 0, 0, 0.92);
+      /* 原版是三个大按钮直接浮在模糊画面上，没有黑色横条 */
+      width: auto;
+      height: auto;
+      min-height: 0;
+      background: transparent;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: clamp(64px, 15vw, 180px);
-      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.78);
+      gap: clamp(72px, 16vw, 190px);
+      box-shadow: none;
     }
 
-    .pause-btn { width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; }
-    .pause-btn svg { width: 50px; height: 50px; }
+    .pause-btn {
+      width: 96px;
+      height: 96px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.92;
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+
+    .pause-btn:hover { opacity: 1; transform: scale(1.06); }
+    .pause-btn svg { width: 76px; height: 76px; filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55)); }
 
     /* ==========================================================================
        11. VIEW 4: 结算画面 (#view-result)
@@ -1846,7 +1866,9 @@
       padding: 0 1.2vw;
     }
 
-    .set-acc-header span {
+    /* 注意是「直接子选择器」：原来写成后代选择器，把按钮里的 <span>编辑</span>
+       也刷成了白色，白底白字就成了「编辑按钮上没字」 */
+    .set-acc-header > span {
       font-size: 2.1vh;
       color: #ffffff;
     }
@@ -1864,11 +1886,16 @@
       font-weight: 500;
     }
 
-    .set-edit-btn span { transform: skewX(var(--unslant)); }
+    .set-edit-btn span {
+      transform: skewX(var(--unslant));
+      color: #000000;
+      font-size: 1.55vh;
+    }
 
     .set-acc-card {
       position: relative;
-      height: 37vh;
+      /* 原来 37vh：整卡太高，右上「玩家信息 + 编辑」被顶到屏幕外，按 p2 缩到 28vh */
+      height: 28vh;
       display: flex;
       transform: skewX(var(--slant));
       box-shadow: var(--shadow-deep);
@@ -2308,6 +2335,11 @@
       display: flex;
       flex-direction: column;
       gap: 2.2vh;
+      /* 对齐原版 p3：Chart / Illustration 整块跟界面同角度斜切（原来是不斜的直排文字） */
+      transform: skewX(var(--slant));
+      transform-origin: left bottom;
+      padding-left: 0.9vh;
+      border-left: 2px solid rgba(255, 255, 255, 0.42);
     }
 
     .cl-credit-item {

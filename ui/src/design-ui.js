@@ -116,8 +116,11 @@
         viewCb: null,
         loadingCb: null,
         settingsTabCb: null,
+        pauseCb: null,
+        quitCb: null,
         settingsCb: null,
         profileCb: null,
+      songOpsCb: null,
         sfxCb: null,
         chartLoadingActive: false,
         chartExitTimer: null
@@ -319,7 +322,8 @@
         if (state.isFadingBlack) return;
         clearBootTimers();
         agreeOverlay.classList.remove('open');
-        emitSfx('ui-start');
+        // 开屏三段（工作室 → 警告 → 标题）与「点击屏幕开始」都不出声，
+        // 进入章节页的音乐交给 audio.ts 的 chapterBgm，避免一次点击叠两层音效
         try { if (typeof state.loadingCb === 'function') state.loadingCb(); } catch (_) {}
         runBlackoutTransition(() => {
           titleEl.classList.remove('active');
@@ -327,8 +331,8 @@
         });
       }
 
-      studioEl.addEventListener('click', () => { emitSfx('ui-click'); advanceToWarning(); });
-      warnEl.addEventListener('click', () => { emitSfx('ui-click'); advanceToTitle(); });
+      studioEl.addEventListener('click', () => { advanceToWarning(); });
+      warnEl.addEventListener('click', () => { advanceToTitle(); });
 
       titleEl.addEventListener('click', e => {
         if (e.target.closest('#agreement-overlay')) return;
@@ -372,12 +376,52 @@
       /* ========================================================================
          6. 背景控制
          ======================================================================== */
+      /* 背景模糊预生成缓存：首次见到某张曲绘时，在 320px 小图上用 canvas filter
+         模糊一次并转成 dataURL，之后所有背景层直接用这张模糊图，省掉每帧的高斯模糊。 */
+      const blurCache = new Map();
+
+      function preblurCover(url) {
+        if (url == null || url === '') return Promise.resolve(url);
+        const hit = blurCache.get(url);
+        if (hit != null) return hit;
+        const task = (async () => {
+          try {
+            const img = new Image();
+            img.decoding = 'async';
+            img.src = url;
+            if (typeof img.decode === 'function') await img.decode();
+            else await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+            const w = 320;
+            const h = Math.max(1, Math.round(w * (img.naturalHeight || 1) / Math.max(1, img.naturalWidth || 1)));
+            const cv = document.createElement('canvas');
+            cv.width = w;
+            cv.height = h;
+            const g = cv.getContext('2d');
+            if (g == null) return url;
+            g.filter = 'blur(14px)';
+            // 边缘多画一圈，避免模糊把四周吃成透明
+            g.drawImage(img, -24, -24, w + 48, h + 48);
+            return cv.toDataURL('image/jpeg', 0.74);
+          } catch {
+            return url;
+          }
+        })();
+        blurCache.set(url, task);
+        return task;
+      }
+
       function setBgStatic(url) {
         bgA.dataset.src = url;
         bgA.style.backgroundImage = `url("${url}")`;
         bgB.style.opacity = '0';
         bgB.style.maskImage = 'none';
         bgB.style.webkitMaskImage = 'none';
+        // 模糊图就绪且没被切走时，换成预模糊版本
+        void preblurCover(url).then(blurred => {
+          if (blurred != null && blurred !== url && bgA.dataset.src === url) {
+            bgA.style.backgroundImage = `url("${blurred}")`;
+          }
+        });
       }
 
       function setBgFeatheredWipe(urlA, urlB, frac) {
@@ -467,7 +511,7 @@
           sl.classList.remove('blackout');
           stopLoadingWipe();
           state.isSceneLoading = false;
-          try { if (typeof state.viewCb === 'function') state.viewCb(state.view); } catch (_) {}
+          try { if (typeof state.viewCb === 'function') state.viewCb(state.view, true); } catch (_) {}
           if (state.view === 'song') {
             state.lastFocusIdx = state.curSongIdx;
             try { if (typeof state.focusCb === 'function') state.focusCb(state.songList[state.curSongIdx]); } catch (_) {}
@@ -488,9 +532,12 @@
 
       function switchView(name) {
         state.view = name;
-        // 若仍在 #scene-loading 遮罩期间，仅对 play/settings 立即通知（用于启停校准器），音乐待 loading 消失后再放行
-        if (!state.isSceneLoading || name === 'play' || name === 'settings') {
-          try { if (typeof state.viewCb === 'function') state.viewCb(name); } catch (_) {}
+        // 第二个参数 settled = false 表示「DOM 已切，但 #scene-loading 黑幕还没揭开」：
+        // 宿主据此只做「停掉旧声音」，不该在这种情况下起新的音频（校准器曾经就是这么抢跑的）
+        if (!state.isSceneLoading) {
+          try { if (typeof state.viewCb === 'function') state.viewCb(name, true); } catch (_) {}
+        } else {
+          try { if (typeof state.viewCb === 'function') state.viewCb(name, false); } catch (_) {}
         }
         bootMask.classList.add('revealed');
         ['view-chapter', 'view-song', 'view-play', 'view-result', 'view-settings'].forEach(id => {
@@ -724,7 +771,7 @@
         document.getElementById('focus-diff').textContent = d.key;
 
         document.getElementById('cur-diff-lbl').textContent = d.key;
-        document.getElementById('cur-score').textContent = String(d.score).padStart(7, '0');
+        document.getElementById('cur-score').textContent = String(Math.round(d.score)).padStart(7, '0');
         document.getElementById('cur-acc').textContent = d.acc.toFixed(2) + '%';
         const gEl = document.getElementById('cur-grade');
         gEl.innerHTML = renderGradeBadge(d.grade, false);
@@ -870,6 +917,11 @@
         curtain.style.opacity = '1';
         curtain.style.clipPath = 'inset(0 100% 0 0)';
         curtain.style.backgroundImage = `url("${song.cover}")`;
+        void preblurCover(song.cover).then(blurred => {
+          if (state.chartLoadingActive && blurred !== song.cover) {
+            curtain.style.backgroundImage = `url("${blurred}")`;
+          }
+        });
 
         keptHl.style.left = hlRect.left + 'px';
         keptHl.style.top = hlRect.top + 'px';
@@ -933,7 +985,10 @@
         document.getElementById('play-hud-diff').textContent = `${d.key} Lv.${d.level}`;
         document.getElementById('play-hud-score').textContent = '0000000';
         switchView('play');
-        renderPlayPlaceholder(song);
+        // 舞台永远由核心 iframe 承载，占位画布一律隐藏（原来的「舞台已就绪 / 模拟结算」
+        // 是纯设计稿残稿，会在结算过渡时漏出来，已经删掉）
+        const placeholderCanvas = document.getElementById('sim-phi-canvas');
+        if (placeholderCanvas != null) placeholderCanvas.style.display = 'none';
 
         // 只让「字和卡片」滑走，曲绘背景留在原地并淡出：
         // 播放层底下铺的是同一张曲绘（同样的 blur + brightness），所以这一步
@@ -948,21 +1003,6 @@
           stopLoadingWipe();
           state.chartLoadingActive = false;
         }, 980);
-      }
-
-      function renderPlayPlaceholder(song) {
-        // 接了核心引擎时，舞台由 iframe 承载，这里不再画占位提示
-        if (window.__phiUseEngine) { const cv = document.getElementById('sim-phi-canvas'); if (cv) cv.style.display = 'none'; return; }
-        const cv = document.getElementById('sim-phi-canvas');
-        cv.width = window.innerWidth; cv.height = window.innerHeight;
-        const g = cv.getContext('2d');
-        g.fillStyle = '#050507'; g.fillRect(0, 0, cv.width, cv.height);
-        g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 3;
-        g.beginPath(); g.moveTo(0, cv.height * 0.78); g.lineTo(cv.width, cv.height * 0.78); g.stroke();
-        g.fillStyle = 'rgba(255,255,255,0.5)';
-        g.font = '300 18px "Segoe UI", sans-serif';
-        g.textAlign = 'center';
-        g.fillText(`#sim-phi-canvas 舞台已就绪 — ${song.title} (按 Esc 暂停 / 点击左上角模拟结算)`, cv.width / 2, cv.height * 0.45);
       }
 
       /* ========================================================================
@@ -998,7 +1038,9 @@
         fitText(rt, window.innerHeight * 0.46, window.innerHeight * 0.028, 14);
         document.getElementById('res-song-diff').textContent = `${d.key} Lv.${d.level}`;
         document.getElementById('res-score').textContent = String(score).padStart(7, '0');
-        document.getElementById('res-new-best').textContent = `NEW BEST ${String(best).padStart(7, '0')} +${String(diffVal).padStart(7, '0')}`;
+        document.getElementById('res-new-best').textContent = data.unranked === true
+          ? 'AUTO PLAY · 本局不计入成绩'
+          : `NEW BEST ${String(best).padStart(7, '0')} +${String(diffVal).padStart(7, '0')}`;
         document.getElementById('res-combo').textContent = data.maxCombo ?? 642;
         document.getElementById('res-acc').textContent = acc.toFixed(2) + '%';
         document.getElementById('res-p').textContent = data.perfect ?? 635;
@@ -1280,18 +1322,44 @@
       userCard.addEventListener('click', () => userCard.classList.toggle('collapsed'));
       document.getElementById('btn-back-chapter').onclick = () => runSceneLoading(() => switchView('chapter'));
       document.getElementById('btn-start-play').onclick = startChartLoading;
-      document.getElementById('btn-demo-result').onclick = () => showResult();
       document.getElementById('btn-res-restart').onclick = startChartLoading;
       document.getElementById('btn-res-next').onclick = () => runSceneLoading(() => switchView('song'));
 
       document.getElementById('btn-pause').onclick = () => togglePause(true);
       document.getElementById('btn-pause-resume').onclick = () => togglePause(false);
       document.getElementById('btn-pause-restart').onclick = () => { togglePause(false); startChartLoading(); };
-      document.getElementById('btn-pause-quit').onclick = () => { togglePause(false); runSceneLoading(() => switchView('song')); };
+      document.getElementById('btn-pause-quit').onclick = () => {
+        togglePause(false);
+        // 退出必须把宿主播放层一起拆掉，否则回来时 iframe 还盖在选曲页上
+        if (typeof state.quitCb === 'function') {
+          try {
+            state.quitCb();
+          } catch (error) {
+            console.warn('[biligros] 退出回调失败', error);
+          }
+        }
+        runSceneLoading(() => switchView('song'));
+      };
+
+      function applyPauseUI(open) {
+        state.paused = open;
+        const overlay = document.getElementById('pause-overlay');
+        if (overlay == null) return;
+        // 播放层的 iframe 是 body 层的 fixed 元素，暂停面板必须挂到 body 才压得住
+        if (open && overlay.parentElement !== document.body) document.body.append(overlay);
+        overlay.classList.toggle('open', open);
+      }
 
       function togglePause(open) {
-        state.paused = open;
-        document.getElementById('pause-overlay').classList.toggle('open', open);
+        applyPauseUI(open);
+        // 通知宿主真的去暂停核心：以前这里只切 DOM，谱面和音乐在后面继续跑
+        if (typeof state.pauseCb === 'function') {
+          try {
+            state.pauseCb(open);
+          } catch (error) {
+            console.warn('[biligros] 暂停回调失败', error);
+          }
+        }
       }
 
       window.addEventListener('keydown', e => {
@@ -1334,7 +1402,27 @@
           <div class="modal-row"><span>画师</span><span>${s.illus}</span></div>
         `);
       };
-      document.getElementById('btn-song-ops').onclick = () => showToast('可在核心中绑定导出 / 删除谱面操作');
+      document.getElementById('btn-song-ops').onclick = () => {
+        const s = state.songList[state.curSongIdx];
+        if (s == null) return;
+        openModal(`操作 · ${s.title}`, `
+          <div class="modal-row"><span>删除这首谱面</span><button class="song-ops-btn" data-op="delete">删除</button></div>
+          <div class="modal-row"><span>清除本曲最佳成绩</span><button class="song-ops-btn" data-op="clear-score">清除</button></div>
+          <div class="modal-row"><span>移动到其它章节</span><button class="song-ops-btn" data-op="move">移动</button></div>
+          <div class="modal-row"><span>当前成绩</span><span>${s.diffs ? Object.values(s.diffs).map(d => `${d.level == null ? '' : ''}`).join('') : ''}${(function () {
+            const d = getDiffObj(s);
+            return d.score > 0 ? `${d.key} Lv.${d.level} · ${Math.round(d.score)} · ${(d.acc || 0).toFixed(2)}% · ${d.grade}` : '暂无成绩';
+          })()}</span></div>
+        `);
+        document.querySelectorAll('.song-ops-btn').forEach(btn => {
+          btn.onclick = () => {
+            const op = btn.dataset.op;
+            document.getElementById('modal-box').classList.remove('open');
+            emitSfx('ui-click');
+            try { if (typeof state.songOpsCb === 'function') state.songOpsCb(s.id, op); } catch (_) {}
+          };
+        });
+      };
 
       /* ========================================================================
          15. 主循环
@@ -1441,8 +1529,13 @@
         onViewChange: cb => { state.viewCb = typeof cb === 'function' ? cb : null; },
         onLoading: cb => { state.loadingCb = typeof cb === 'function' ? cb : null; },
         onSettingsTab: cb => { state.settingsTabCb = typeof cb === 'function' ? cb : null; },
+        onPause: cb => { state.pauseCb = typeof cb === 'function' ? cb : null; },
+        onQuit: cb => { state.quitCb = typeof cb === 'function' ? cb : null; },
+        // 核心自己的画布暂停键被按下时，宿主回调到这里，只同步面板不反向再发暂停指令
+        syncPaused: open => applyPauseUI(open === true),
         onSettingsChange: cb => { state.settingsCb = typeof cb === 'function' ? cb : null; },
         onProfileChange: cb => { state.profileCb = typeof cb === 'function' ? cb : null; },
+      onSongOps: cb => { state.songOpsCb = typeof cb === 'function' ? cb : null; },
         onUiSfx: cb => { state.sfxCb = typeof cb === 'function' ? cb : null; },
         onSongFocus: cb => { state.focusCb = typeof cb === 'function' ? cb : null; },
         getSettings: () => ({ ...state.settings }),

@@ -108,6 +108,9 @@ export const storage = {
   putScore(score: StoredScore): Promise<void> {
     return run<void>('scores', 'readwrite', s => s.put(score));
   },
+  deleteScore(chartId: string, diff: string): Promise<void> {
+    return run<void>('scores', 'readwrite', s => s.delete([chartId, diff]));
+  },
 
   getProfile(): Promise<StoredProfile | undefined> {
     return run<StoredProfile | undefined>('profile', 'readonly', s => s.get('main'));

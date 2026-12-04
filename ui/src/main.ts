@@ -65,11 +65,17 @@ interface PhigrosUiBridge {
   setUserInfo(info: { name?: string; rks?: number | string; challenge?: number | string; avatar?: string | null }): void;
   onPlayStart(cb: (song: UiSong, diff: { key: string; level: string }, mods: Record<string, unknown>, settings: Record<string, unknown>) => void): void;
   onSongFocus(cb: (song: UiSong | undefined) => void): void;
-  onViewChange(cb: (view: string) => void): void;
+  /** settled = false 表示界面已切换但 #scene-loading 黑幕还没揭开 */
+  onViewChange(cb: (view: string, settled: boolean) => void): void;
   onLoading(cb: () => void): void;
   onSettingsTab(cb: (tab: string) => void): void;
   onSettingsChange(cb: (settings: UiSettings) => void): void;
   onProfileChange(cb: (profile: { name?: string }) => void): void;
+  /** 选曲页「操作」弹窗：delete / clear-score / move */
+  onSongOps(cb: (chartId: string, action: string) => void): void;
+  onPause(cb: (paused: boolean) => void): void;
+  syncPaused(paused: boolean): void;
+  onQuit(cb: () => void): void;
   onUiSfx(cb: (name: string) => void): void;
   getSettings(): UiSettings;
   setSettings(settings: Partial<UiSettings>): void;
@@ -109,7 +115,9 @@ function toSong(chart: StoredChart, validChapIds: Set<string>, fallbackChapId: s
       .sort((a, b) => b.score - a.score)[0];
     diffs[diff.name] = {
       level: diff.level,
-      score: best?.score ?? 0,
+      // 早期版本把核心的浮点分直接存进了 IndexedDB（如 198766.44736842104），
+      // 选曲页会原样显示，这里统一取整
+      score: Math.round(best?.score ?? 0),
       acc: best?.acc ?? 0,
       grade: best != null ? best.grade : 'New'
     };
@@ -188,6 +196,12 @@ async function normalizeStoredScores(): Promise<void> {
     let dirty = false;
     if (score.score > 0 && score.acc > 0 && score.acc <= 1) {
       score.acc = score.acc * 100;
+      dirty = true;
+    }
+    // 核心的分数是 acc * 1000000 的浮点，旧数据没取整，选曲页会显示成 198766.44736842104
+    const rounded = Math.round(score.score);
+    if (rounded !== score.score) {
+      score.score = rounded;
       dirty = true;
     }
     const wasFc = score.grade === 'V';
@@ -419,6 +433,9 @@ async function startPlay(song: UiSong, diffKey: string, incoming: Record<string,
     backgroundDim: Math.max(0, Math.min(1, num('bgdim', 54) / 100)),
     musicVolume: num('bgmvol', 100) / 100,
     soundVolume: settings.hitsound === false ? 0 : 1,
+    devMode: devEnabled,
+    onPauseState: paused => ui.syncPaused(paused),
+    devParams: { particleSize: devParams.particleSize, particleSpread: devParams.particleSpread },
     onPlayable: () => ui.finishChartLoading(),
     onResult: (result: PlayResult) => void finishPlay(song, diffKey, result, mods),
     onRestart: () => {
@@ -477,7 +494,9 @@ async function finishPlay(song: UiSong, diffKey: string, result: PlayResult, mod
     miss: result.miss,
     early: result.early,
     late: result.late,
-    best: previousBest
+    best: previousBest,
+    // Auto Play / 练习模式不写库，结算页要明确标出来，否则玩家会以为成绩记上了
+    unranked
   });
 }
 
@@ -579,6 +598,130 @@ async function refreshPackLabel(): Promise<void> {
   }
 }
 
+/* ---------------------------------------------------------------------------
+   开发者模式
+   启动方式：URL 带 ?dev=1，或 1.2 秒内连点五次右上角头像。
+   面板里能调 UI 缩放、粒子大小/扩散（会实时传给核心的渲染参数），
+   开局后核心左上角自动显示谱面调试信息。
+   --------------------------------------------------------------------------- */
+const DEV_KEY = 'biligros-dev';
+const DEV_PARAM_KEY = 'biligros-dev-params';
+
+interface DevParams {
+  uiScale: number;
+  particleSize: number;
+  particleSpread: number;
+}
+
+const DEFAULT_DEV_PARAMS: DevParams = { uiScale: 1, particleSize: 1, particleSpread: 1 };
+
+let devEnabled = false;
+let devParams: DevParams = { ...DEFAULT_DEV_PARAMS };
+
+function loadDevSettings(): void {
+  try {
+    devEnabled = localStorage.getItem(DEV_KEY) === '1';
+    const raw = localStorage.getItem(DEV_PARAM_KEY);
+    if (raw != null) {
+      const parsed = JSON.parse(raw) as Partial<DevParams>;
+      devParams = { ...DEFAULT_DEV_PARAMS, ...parsed };
+    }
+  } catch {
+    devParams = { ...DEFAULT_DEV_PARAMS };
+  }
+}
+
+function saveDevSettings(): void {
+  try {
+    localStorage.setItem(DEV_KEY, devEnabled ? '1' : '0');
+    localStorage.setItem(DEV_PARAM_KEY, JSON.stringify(devParams));
+  } catch {
+    /* 隐私模式下写不进去就算了 */
+  }
+}
+
+function applyDevParams(): void {
+  // 设计稿全部按 vh 排版，zoom 是最省事的整体缩放方式
+  document.body.style.zoom = devParams.uiScale === 1 ? '' : String(devParams.uiScale);
+}
+
+function mountDevTools(): void {
+  loadDevSettings();
+
+  const panel = document.createElement('div');
+  panel.id = 'dev-panel';
+  panel.innerHTML = `
+    <div class="dev-head"><span>开发者选项</span><button class="dev-close" type="button">×</button></div>
+    <div class="dev-row"><span>UI 大小</span><input class="dev-range" data-dev="uiScale" type="range" min="0.7" max="1.3" step="0.01" /><b data-dev-label="uiScale">1.00×</b></div>
+    <div class="dev-row"><span>粒子大小</span><input class="dev-range" data-dev="particleSize" type="range" min="0.2" max="2" step="0.05" /><b data-dev-label="particleSize">1.00×</b></div>
+    <div class="dev-row"><span>粒子扩散</span><input class="dev-range" data-dev="particleSpread" type="range" min="0.2" max="2" step="0.05" /><b data-dev-label="particleSpread">1.00×</b></div>
+    <div class="dev-hint">开局后核心左上角显示谱面调试信息；连点五次头像可随时开关本面板。</div>
+    <button class="dev-reset" type="button">恢复默认</button>
+  `;
+  document.body.append(panel);
+
+  const syncInputs = (): void => {
+    panel.querySelectorAll<HTMLInputElement>('.dev-range').forEach(input => {
+      const key = input.dataset.dev as keyof DevParams;
+      input.value = String(devParams[key]);
+      const label = panel.querySelector<HTMLElement>(`[data-dev-label="${key}"]`);
+      if (label != null) label.textContent = `${devParams[key].toFixed(2)}×`;
+    });
+  };
+
+  panel.querySelectorAll<HTMLInputElement>('.dev-range').forEach(input => {
+    input.addEventListener('input', () => {
+      const key = input.dataset.dev as keyof DevParams;
+      const value = Number(input.value);
+      if (!Number.isFinite(value)) return;
+      devParams = { ...devParams, [key]: value };
+      const label = panel.querySelector<HTMLElement>(`[data-dev-label="${key}"]`);
+      if (label != null) label.textContent = `${value.toFixed(2)}×`;
+      applyDevParams();
+      saveDevSettings();
+    });
+  });
+
+  panel.querySelector<HTMLElement>('.dev-close')?.addEventListener('click', () => {
+    setDevEnabled(false);
+  });
+  panel.querySelector<HTMLElement>('.dev-reset')?.addEventListener('click', () => {
+    devParams = { ...DEFAULT_DEV_PARAMS };
+    syncInputs();
+    applyDevParams();
+    saveDevSettings();
+  });
+
+  const setDevEnabled = (on: boolean): void => {
+    devEnabled = on;
+    panel.classList.toggle('open', on);
+    applyDevParams();
+    saveDevSettings();
+  };
+  (window as unknown as { __biligrosDev?: (on: boolean) => void }).__biligrosDev = setDevEnabled;
+
+  // 连点五次头像切换
+  const avatar = document.getElementById('up-avatar');
+  let hits = 0;
+  let windowStart = 0;
+  avatar?.addEventListener('pointerdown', () => {
+    const now = performance.now();
+    if (now - windowStart > 1200) {
+      hits = 0;
+      windowStart = now;
+    }
+    hits += 1;
+    if (hits >= 5) {
+      hits = 0;
+      setDevEnabled(!devEnabled);
+    }
+  });
+
+  syncInputs();
+  const fromUrl = new URLSearchParams(window.location.search).has('dev');
+  setDevEnabled(devEnabled || fromUrl);
+}
+
 function bindParallax(): void {
   const stage = document.getElementById('bg-stage');
   if (stage == null) return;
@@ -668,12 +811,58 @@ function boot(): void {
   });
 
   ui.onLoading(() => {
+    // 进加载页立刻把校准音停掉，否则会一直响到 860ms 后新视图起来才停
+    hitTest?.stop();
     void silenceUi();
+  });
+
+  ui.onSongOps((chartId, action) => {
+    void (async () => {
+      if (action === 'delete') {
+        const chart = charts.get(chartId);
+        if (chart == null) return;
+        await storage.deleteChart(chartId);
+        for (const score of scores.filter(s => s.chartId === chartId)) {
+          await storage.deleteScore(chartId, score.diff);
+        }
+        toast(`已删除谱面：${chart.title}`);
+      } else if (action === 'clear-score') {
+        const chart = charts.get(chartId);
+        if (chart == null) return;
+        for (const score of scores.filter(s => s.chartId === chartId)) {
+          await storage.deleteScore(chartId, score.diff);
+        }
+        toast(`已清除成绩：${chart.title}`);
+      } else if (action === 'move') {
+        const chart = charts.get(chartId);
+        if (chart == null) return;
+        const list = await chapters.list();
+        if (list.length < 2) {
+          toast('至少要有两个章节才能移动');
+          return;
+        }
+        const idx = list.findIndex(c => c.id === chart.chapterId);
+        const next = list[(idx + 1) % list.length];
+        await storage.putChart({ ...chart, chapterId: next.id });
+        toast(`已移动到章节：${next.title}`);
+      }
+      await refreshAll();
+    })();
   });
 
   ui.onSettingsTab(tab => {
     currentSettingsTab = tab;
     syncHitTest();
+  });
+
+  ui.onPause(paused => {
+    if (paused) player?.pause();
+    else player?.resume();
+  });
+
+  ui.onQuit(() => {
+    player?.destroy();
+    player = null;
   });
 
   ui.onSettingsChange(next => {
@@ -697,8 +886,13 @@ function boot(): void {
     }
   });
 
-  ui.onViewChange(view => {
+  ui.onViewChange((view, settled) => {
     currentView = view;
+    if (!settled) {
+      // 黑幕还没揭开：只负责把旧的声音停掉，不启动任何新的音频
+      syncHitTest();
+      return;
+    }
     if (view === 'play') {
       void silenceUi();
       syncHitTest();
@@ -718,6 +912,7 @@ function boot(): void {
   bindPackUpload();
   bindButtonSounds();
   bindParallax();
+  mountDevTools();
 
   void storage.init()
     .then(refreshAll)

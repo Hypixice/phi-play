@@ -42,6 +42,12 @@ interface PlayOptions {
   resourcePack?: ArrayBuffer;
   cover?: string | null;
   resourcePackUrl?: string;
+  /** 核心页要用的字体文件地址（默认取宿主页同级的 ./fonts/Phigros.woff2） */
+  fontUrl?: string;
+  /** 开发者模式：把核心的调试 HUD / 渲染参数改起来 */
+  devMode?: boolean;
+  /** 开发者模式下的微调倍率（1 = 默认） */
+  devParams?: { particleSize?: number; particleSpread?: number };
   chartOffset?: number;
   noteScale?: number;
   backgroundDim?: number;
@@ -55,6 +61,8 @@ interface PlayOptions {
   onError?: (error: string) => void;
   onRestart?: () => void;
   onQuit?: () => void;
+  /** 核心自己（画布暂停键 / 自动暂停）切换暂停时通知宿主，宿主用来同步自己的暂停面板 */
+  onPauseState?: (paused: boolean) => void;
 }
 
 const NS = 'twphigros';
@@ -92,7 +100,9 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
   const blobUrl = URL.createObjectURL(options.chart.file);
   const origin = window.location.origin;
   const mountedAt = performance.now();
-  const minLoadingMs = options.minLoadingMs ?? 1950;
+  // 加载页的动画节奏：0.8s 擦除曲绘 + 0.85s / 1.35s 两段文字入场，
+  // 最短展示时间必须把它们都放完，否则一进场就直接跳掉，看起来「过渡动画没了」
+  const minLoadingMs = options.minLoadingMs ?? 2680;
 
   const overlay = document.createElement('div');
   overlay.className = 'phiplay-player-overlay is-loading';
@@ -108,23 +118,9 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
   frame.className = 'phiplay-player-frame';
   frame.setAttribute('allow', 'autoplay; fullscreen; gamepad');
 
-  const pausePanel = document.createElement('div');
-  pausePanel.className = 'phiplay-pause';
-  pausePanel.innerHTML = [
-    '<div class="phiplay-pause__band">',
-    '<button class="phiplay-pause__btn" data-action="quit" aria-label="退出">',
-    '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><polyline points="30,10 14,24 30,38"/></svg>',
-    '</button>',
-    '<button class="phiplay-pause__btn" data-action="restart" aria-label="重开">',
-    '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M36,24 A12,12 0 1,1 24,12"/><polyline points="20,7 26,12 20,17"/></svg>',
-    '</button>',
-    '<button class="phiplay-pause__btn" data-action="resume" aria-label="继续">',
-    '<svg viewBox="0 0 48 48" fill="currentColor" stroke="none"><polygon points="15,10 38,24 15,38"/></svg>',
-    '</button>',
-    '</div>'
-  ].join('');
-
-  overlay.append(frame, pausePanel);
+  // 暂停界面由 UI 层的 #pause-overlay 负责（无色块、三个大图标按钮，贴近原版）；
+  // 宿主这里只负责把 iframe 模糊掉（.is-paused），不再自己画一套暂停面板。
+  overlay.append(frame);
   document.body.append(overlay);
 
   let disposed = false;
@@ -147,16 +143,31 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
     });
   };
 
-  const revealFrame = (): void => {
+  // 核心加载完归档就会自己开始跑，state=playing / progress 事件比我们主动发 play 还早。
+  // 如果照样立刻撤掉加载页，minLoadingMs 就形同虚设（加载过渡动画直接被截断），
+  // 所以这些早到的「可以出画了」信号先记下来，等最短展示时间走完再揭幕。
+  let minimumLoadingDone = false;
+  let revealPending = false;
+
+  const doReveal = (): void => {
     if (overlay.classList.contains('is-ready')) return;
     overlay.classList.remove('is-loading');
     overlay.classList.add('is-ready');
     options.onPlayable?.();
   };
 
+  const revealFrame = (): void => {
+    if (!minimumLoadingDone) {
+      revealPending = true;
+      return;
+    }
+    doReveal();
+  };
+
   const setPaused = (paused: boolean): void => {
     const wasPaused = overlay.classList.contains('is-paused');
     overlay.classList.toggle('is-paused', paused);
+    if (paused !== wasPaused) options.onPauseState?.(paused);
     if (paused && !wasPaused) {
       sfx.play('ui-pause', 0.48);
     }
@@ -248,6 +259,8 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
     .then(() => waitMinimumLoading())
     .then(() => {
       if (disposed) return;
+      minimumLoadingDone = true;
+      if (revealPending) doReveal();
       if (options.practice === true) {
         revealFrame();
         return request('practiceOpen');
@@ -268,6 +281,22 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
     };
     await attempt('设置玩法模式', () => request('setPlayMode', { manual: options.autoplay !== true }));
     await attempt('设置镜像模式', () => request('setFlip', { axis: options.mirror === true ? 'X轴' : '无' }));
+    // 核心页（iframe）拿不到宿主页的 @font-face，必须把字体 URL 显式传过去，
+    // 否则打谱界面的 HUD / 结算文字还是系统默认字体
+    const fontUrl = options.fontUrl ?? new URL('./fonts/Phigros.woff2', window.location.href).href;
+    await attempt('设置字体', () => request('setFontUrl', { url: fontUrl }));
+    if (options.devMode === true) {
+      // 开发者模式：打开核心左上角的调试信息，并把粒子尺寸/扩散交给 dev 面板的倍率
+      await attempt('开发者调试信息', () => request('setParameter', { name: 'debug.hud', value: 1 }));
+      const sizeMul = options.devParams?.particleSize;
+      const spreadMul = options.devParams?.particleSpread;
+      if (Number.isFinite(sizeMul) && (sizeMul as number) > 0) {
+        await attempt('粒子大小', () => request('setParameter', { name: 'particle.size', value: 190 * (sizeMul as number) }));
+      }
+      if (Number.isFinite(spreadMul) && (spreadMul as number) > 0) {
+        await attempt('粒子扩散', () => request('setParameter', { name: 'particle.radius', value: 5 * (spreadMul as number) }));
+      }
+    }
     if (options.resourcePack != null) {
       const bytes = options.resourcePack;
       await attempt('材质包应用', () => request('setResourcePack', { bytes }));
@@ -286,23 +315,7 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
     if (Number.isFinite(options.soundVolume)) await attempt('设置音效音量', () => request('setSoundVolume', { value: options.soundVolume }));
   };
 
-  pausePanel.addEventListener('click', event => {
-    const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-action]');
-    if (button == null) return;
-    const action = button.dataset.action;
-    if (action === 'resume') {
-      resume();
-    } else if (action === 'quit') {
-      sfx.play('ui-pause-back', 0.45);
-      void request('end').catch(() => {});
-      destroy();
-      options.onQuit?.();
-    } else if (action === 'restart') {
-      sfx.play('ui-pause-back', 0.45);
-      destroy();
-      options.onRestart?.();
-    }
-  });
+  // 退出/重开由 UI 层的 #pause-overlay 按钮驱动：quit 走 handle.quit()，restart 走 startPlay()。
 
   const destroy = (): void => {
     if (disposed) return;

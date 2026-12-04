@@ -176,7 +176,7 @@ export class LoopedBgm {
     return Math.min(1, Math.max(0, this.baseVolume * masterMusicScale));
   }
 
-  async play(name: string, loop = true): Promise<void> {
+  async play(name: string, loop = true, fadeInMs = FADE_MS): Promise<void> {
     if (this.audio != null && this.name === name) {
       this.audio.volume = this.targetVolume;
       if (this.audio.paused) void this.audio.play().catch(() => {});
@@ -190,14 +190,17 @@ export class LoopedBgm {
       if (myToken !== this.token) return;
       const audio = new Audio(src);
       audio.loop = loop;
-      audio.volume = 0;
+      // fadeInMs <= 0 时直接以目标音量起播，不做淡入（结算音乐就是这么用的）
+      audio.volume = fadeInMs > 0 ? 0 : this.targetVolume;
       this.audio = audio;
       await audio.play().catch(() => {});
       if (myToken !== this.token || this.audio !== audio) {
         audio.pause();
         return;
       }
-      await fade(audio, 0, this.targetVolume, FADE_MS, () => myToken !== this.token || this.audio !== audio);
+      if (fadeInMs > 0) {
+        await fade(audio, 0, this.targetVolume, fadeInMs, () => myToken !== this.token || this.audio !== audio);
+      }
     } catch {
       if (myToken === this.token) {
         this.audio = null;
@@ -497,8 +500,9 @@ export async function enterView(name: string, chart?: StoredChart): Promise<void
   if (name === 'result') {
     void titleBgm.stop();
     void chapterBgm.stop();
-    await songPreview.stop();
-    if (sfx.isUnlocked) await resultBgm.play('ui-result', true);
+    await songPreview.stop(0);
+    // 结算音乐不做淡入：进结算的一瞬间就该是满音量（用户反馈「结算音乐无需淡入」）
+    if (sfx.isUnlocked) await resultBgm.play('ui-result', true, 0);
     return;
   }
   await silenceUi();

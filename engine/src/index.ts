@@ -823,8 +823,8 @@ const HIT_FX_SIZE = 1.4;
  *  注意 phire 的 linear_accel 是【沿速度方向】乘 dt 施加的阻尼（`vel += vel * a(t) * dt`），
  *  不是匀减速：a(t) = -(1.6(1-t⁴))² ⇒ v(t) = 2·exp(-2.56(t - 0.4t⁵ + t⁹/9))。
  *  位移 s(t) 是其数值积分，0.5s 寿命下总共约 0.19 屏高（此前按匀减速积分错算成了 0.86 屏高）。 */
-const HIT_PARTICLE_SIZE = 3.2;
-const HIT_PARTICLE_SPREAD = 1.1;
+const HIT_PARTICLE_SIZE = 1.6;
+const HIT_PARTICLE_SPREAD = 0.55;
 const HIT_PARTICLE_CURVE = (() => {
   const N = 65;
   const step = 1 / (N - 1);
