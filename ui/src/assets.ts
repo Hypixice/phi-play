@@ -105,7 +105,7 @@ export const AUDIO_FILES = [
   'ui-pause-back',
   'ui-result',
   'ui-touch-start',
-  'calibration',
+  // 设置页的校准音效从材质包取 click.ogg，这里不再需要 calibration.ogg
   'chapter'
 ] as const;
 

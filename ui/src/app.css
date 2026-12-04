@@ -137,21 +137,36 @@ textarea,
   display: none !important;
 }
 
-/* 选曲列表的整块背影：设计稿是 0.42，按需求降到 0.2 */
+/* 头衔隐藏后统计列只剩空壳，整列一起收掉（rks 已经挪到头像下方） */
+.up-stats-col {
+  display: none !important;
+}
+
+/* rks 白条：贴着头像正下方、与头像同宽（原来是撑到右侧统计列里的）
+   父级 .up-bar 有 skewX，白条保持同样的倾斜与头像框一致，只有数字需要反斜 */
+.up-rks-bar {
+  width: 100% !important;
+  margin-left: 0 !important;
+  height: 3.0vh !important;
+  padding: 0 !important;
+  justify-content: center !important;
+}
+
+/* 选曲列表的整块背影：曾经试过 0.2，太透看不清内容，回到设计稿的 0.42 */
 .song-left-backdrop {
-  background: var(--phi-card-20) !important;
+  background: rgba(0, 0, 0, 0.42) !important;
   box-shadow: 0 0 32px rgba(0, 0, 0, 0.18) !important;
 }
 
-/* 分数底下那张卡片：0.24 */
+/* 分数底下那张卡片：设计稿 0.58 */
 .score-bar,
 .score-bar-inner {
-  background: var(--phi-card-24) !important;
+  background: rgba(0, 0, 0, 0.58) !important;
 }
 
-/* 下面那排操作按钮：0.2 */
+/* 下面那排操作按钮：设计稿 0.54 */
 .mod-tab {
-  background: var(--phi-card-20) !important;
+  background: rgba(0, 0, 0, 0.54) !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
@@ -196,7 +211,7 @@ textarea,
 .res-score-num,
 .result-score,
 #res-score {
-  font-size: clamp(44px, 6.2vw, 92px) !important;
+  font-size: clamp(40px, 5.4vw, 84px) !important;
   line-height: 1;
   letter-spacing: 0.02em;
 }
@@ -205,6 +220,11 @@ textarea,
 #res-grade {
   font-size: clamp(64px, 9vw, 140px) !important;
   line-height: 1;
+}
+
+/* 结算卡片本来就往右出血 18px（设计稿的斜切效果），成绩图标不能再贴边，否则 V/AP 会被切掉一角 */
+#res-grade-stamp {
+  margin-right: 3vh;
 }
 
 /* --------------------------------------------------------- 背景视差（y 轴） */
@@ -217,25 +237,131 @@ textarea,
   will-change: transform;
 }
 
-/* 播放层左上角的暂停键（设计稿的 HUD 被核心画面盖住，这里补一个） */
-.phiplay-hud-pause {
+/* 播放层底图：和谱面加载页的 #cl-curtain 用同一套模糊/亮度参数 */
+.phiplay-player-cover {
   position: absolute;
-  top: 18px;
-  left: 18px;
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.32);
-  color: rgba(255, 255, 255, 0.9);
-  cursor: pointer;
-  transition: background 140ms ease, opacity 140ms ease;
-  opacity: 0;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(22px) brightness(0.32);
+  transform: scale(1.12);
+  pointer-events: none;
 }
 
-.phiplay-player-overlay.is-ready .phiplay-hud-pause { opacity: 1; }
-.phiplay-hud-pause:hover { background: rgba(0, 0, 0, 0.55); }
-.phiplay-hud-pause svg { width: 20px; height: 20px; }
-.phiplay-player-overlay.is-paused .phiplay-hud-pause { opacity: 0; pointer-events: none; }
+.phiplay-player-overlay.is-ready .phiplay-player-cover { opacity: 0; transition: opacity 420ms ease; }
+
+/* 暂停键用的是核心画布自己画的 HUD（玩家要求「用 phiplay 的」），
+   宿主页不再叠一个按钮，这里保留的样式只为兼容旧类名，实际不渲染。 */
+
+/* ------------------------------------------- 设置页打击测试区（复用设计稿结构） */
+
+/* 掉落动画由 JS 每帧写 transform，这里必须关掉设计稿那条 90ms 的 transition，
+   否则音符会「追着」目标位置走。打击反馈改用独立的 scale 属性，两者不打架。 */
+.set-note-preview.is-falling {
+  transition: none !important;
+  will-change: transform, opacity;
+}
+
+/* 打击反馈用独立的 scale 属性（不是 transform，避免和 JS 每帧写的 translateY 打架）。
+   缩放原点放在底边，音符变大时是往上弹，不会扎进判定线下面。 */
+.set-note-preview.hit {
+  transform-origin: 50% 100%;
+  scale: 1.16;
+  transition: scale 90ms ease;
+}
+
+.set-hit-stats {
+  position: absolute;
+  left: 50%;
+  top: 3.2vh;
+  transform: translateX(-50%) skewX(var(--unslant));
+  display: flex;
+  align-items: center;
+  gap: 1.1vh;
+  padding: 0.7vh 1.2vh;
+  background: rgba(0, 0, 0, 0.42);
+  border-radius: 0.8vh;
+  z-index: 6;
+}
+
+.set-hit-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  min-width: 5.2vh;
+}
+
+.set-hit-stat span {
+  font-size: 1.05vh;
+  color: rgba(255, 255, 255, 0.6);
+  letter-spacing: 0.04em;
+}
+
+.set-hit-stat b {
+  font-size: 1.55vh;
+  font-weight: 600;
+  color: #fff;
+}
+
+.set-hit-btn {
+  height: 2.6vh;
+  padding: 0 1.1vh;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 0.5vh;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.86);
+  font-family: inherit;
+  font-size: 1.2vh;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.set-hit-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.set-hit-btn:active {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* MOD 页的自定义材质包卡片：右边两个动作按钮要反斜回去 */
+.set-mod-card--pack .set-pack-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.9vh;
+  transform: skewX(var(--unslant));
+}
+
+.set-mod-card--pack .set-hit-btn {
+  height: 3.2vh;
+  padding: 0 1.6vh;
+  font-size: 1.5vh;
+}
+
+#pack-status {
+  max-width: 34vh;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------------ 谱面加载 → 演奏的无缝衔接（只滑文字，不滑背景） */
+
+/* 文字/卡片照旧往右滑走 */
+#chart-loading.to-play #cl-kept-highlight,
+#chart-loading.to-play #cl-kept-cover,
+#chart-loading.to-play #cl-credits,
+#chart-loading.to-play #cl-tip-el,
+#chart-loading.to-play #cl-load-box {
+  transform: translateX(115vw);
+  transition: transform 950ms var(--ease-in-quart, cubic-bezier(0.5, 0, 0.75, 0));
+}
+
+/* 曲绘背景留在原地淡出，接到播放层那张同款曲绘上 */
+#chart-loading.to-play #cl-curtain {
+  opacity: 0;
+  transition: opacity 760ms ease;
+}

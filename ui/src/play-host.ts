@@ -43,7 +43,11 @@ interface PlayOptions {
   diff: string;
   engineBase?: string;
   autoplay?: boolean;
-  /** 默认材质包（相对 engine base 或绝对 URL），内核会用 setResourcePack 应用 */
+  /** 材质包原始字节（默认包或用户导入的自定义包，由 pack.ts 解析好） */
+  resourcePack?: ArrayBuffer;
+  /** 背景曲绘 URL：用来和谱面加载页做同底色的无缝衔接 */
+  cover?: string | null;
+  /** 兼容旧调用：直接给 URL，内核会自己去 fetch */
   resourcePackUrl?: string;
   /** 谱面延时（毫秒），写入内核 inputOffset */
   chartOffset?: number;
@@ -83,9 +87,13 @@ function toResult(payload: Record<string, unknown>): PlayResult {
     const value = Number(payload[key]);
     return Number.isFinite(value) ? value : 0;
   };
+  // 核心的 `accuracy` 是 0~1 的比例（engine/src/components/Stat.ts 的 accNum），
+  // UI 全程按百分数（0~100）使用：显示、评级、rks 都依赖这个口径，这里统一换算。
+  const accRatio = num('accuracy');
   return {
-    score: num('score'),
-    acc: num('accuracy'),
+    // 核心的分数是浮点算出来的（acc * 1000000），结算页要显示成整数
+    score: Math.round(num('score')),
+    acc: accRatio <= 1 ? accRatio * 100 : accRatio,
     combo: num('combo'),
     maxCombo: num('maxCombo'),
     perfect: num('perfect'),
@@ -103,6 +111,15 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
 
   const overlay = document.createElement('div');
   overlay.className = 'phiplay-player-overlay is-loading';
+
+  // 底色曲绘：和谱面加载页底部那张是同一张图、同样的模糊与亮度，
+  // iframe 淡入的这 260ms 里背景不会突然从「磨砂曲绘」跳成纯黑。
+  if (options.cover != null && options.cover !== '') {
+    const cover = document.createElement('div');
+    cover.className = 'phiplay-player-cover';
+    cover.style.backgroundImage = `url("${options.cover}")`;
+    overlay.append(cover);
+  }
 
   const frame = document.createElement('iframe');
   frame.className = 'phiplay-player-frame';
@@ -129,17 +146,11 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
   hint.className = 'phiplay-loading-hint';
   hint.textContent = '正在加载谱面…';
 
-  // 播放层自己的暂停键与快捷键（核心内部的按钮会被我们的 HUD 挡住）
-  const hudPause = document.createElement('button');
-  hudPause.type = 'button';
-  hudPause.className = 'phiplay-hud-pause';
-  hudPause.setAttribute('aria-label', '暂停');
-  hudPause.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="8" y1="5" x2="8" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/></svg>';
-
-  overlay.append(frame, hint, hudPause, pausePanel);
+  // 暂停入口用核心画布左上角那个（游戏自己的 HUD），所以这里不再画第二个按钮，
+  // 只保留 Esc 快捷键；核心暂停后会通过 RPC 把状态推过来，我们负责弹出下面这块面板。
+  overlay.append(frame, hint, pausePanel);
   document.body.append(overlay);
 
-  hudPause.addEventListener('click', () => { pause(); });
   const onKey = (event: KeyboardEvent): void => {
     if (event.code !== 'Escape') return;
     event.preventDefault();
@@ -261,7 +272,10 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
     };
     // 显式声明自动/手动，避免继承核心上一次的玩法状态（用户反馈过「没开 autoplay 却自动打」）
     await attempt('设置玩法模式', () => request('setPlayMode', { manual: options.autoplay !== true }));
-    if (options.resourcePackUrl != null) {
+    if (options.resourcePack != null) {
+      const bytes = options.resourcePack;
+      await attempt('材质包应用', () => request('setResourcePack', { bytes }));
+    } else if (options.resourcePackUrl != null) {
       await attempt('默认材质包应用', async () => {
         const response = await fetch(options.resourcePackUrl as string);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);

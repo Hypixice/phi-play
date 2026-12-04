@@ -111,6 +111,11 @@
         statDiffIdx: 2,
         paused: false,
         playCb: null,
+        viewCb: null,
+        /** 场景过渡开始时回调（宿主用它掐掉当前视图的音乐） */
+        loadingCb: null,
+        /** 设置页 tab 切换回调（宿主用它决定打击测试区跑不跑） */
+        settingsTabCb: null,
         chartLoadingActive: false,
         chartExitTimer: null
       };
@@ -418,6 +423,10 @@
       function runSceneLoading(onMid) {
         state.sceneTimers.forEach(t => clearTimeout(t));
         state.sceneTimers = [];
+
+        // 过渡一开始就把上一屏的音乐掐掉：否则旧视图的 BGM/预览会一直响到
+        // 860ms 后新视图加载完成，听感上就是「loading 前在放、loading 又突然停」。
+        try { if (typeof state.loadingCb === 'function') state.loadingCb(); } catch (_) {}
 
         const sl = document.getElementById('scene-loading');
         // 过渡画面用真实谱面/章节的曲绘，不再跑设计稿的演示曲目
@@ -837,12 +846,16 @@
         switchView('play');
         renderPlayPlaceholder(song);
 
-        const group = document.getElementById('cl-slide-group');
-        group.style.transition = 'transform 950ms var(--ease-in-quart)';
-        group.style.transform = 'translateX(115vw)';
+        // 只让「字和卡片」滑走，曲绘背景留在原地并淡出：
+        // 播放层底下铺的是同一张曲绘（同样的 blur + brightness），所以这一步
+        // 视觉上是无缝的；如果把整组一起平移，背景会横着飞走，再接上演奏画面
+        // 就变成明显的一跳。
+        document.getElementById('chart-loading').classList.add('to-play');
 
         setTimeout(() => {
-          document.getElementById('chart-loading').classList.remove('active');
+          const loading = document.getElementById('chart-loading');
+          loading.classList.remove('active');
+          loading.classList.remove('to-play');
           stopLoadingWipe();
           state.chartLoadingActive = false;
         }, 980);
@@ -884,9 +897,9 @@
       function showResult(data = {}) {
         const song = state.songList[state.curSongIdx];
         const d = getDiffObj(song);
-        const score = data.score ?? 987450;
-        const best = data.best ?? d.score;
-        const diffVal = Math.max(0, score - best);
+        const score = Math.round(data.score ?? 987450);
+        const best = Math.round(data.best ?? d.score);
+        const diffVal = Math.max(0, Math.round(score) - best);
         const acc = data.acc ?? 99.42;
         const grade = data.grade ?? (score >= 1000000 ? 'φ' : score >= 960000 ? 'V' : score >= 920000 ? 'S' : 'A');
 
@@ -978,6 +991,8 @@
         document.querySelectorAll('.set-panel').forEach(p => p.classList.toggle('active', p.id === 'set-panel-' + tabKey));
         settingsViewEl.classList.toggle('wide-mode', tabKey !== 'play');
         syncTabSliderPosition(idx);
+        // 打击测试区只在「游玩」tab 前台时才跑，别在账号/其他/MOD 页空转放音
+        try { if (typeof state.settingsTabCb === 'function') state.settingsTabCb(tabKey); } catch (_) {}
       }
 
       function openSettingsView() {
@@ -1004,27 +1019,36 @@
       });
 
       function updateSettingSlider(key, val) {
+        // .set-thumb 宽 2.5vh 且用 translateX(-50%) 居中，直接写百分比时 0% / 100%
+        // 会有半个滑块探出轨道（设计稿自带的缺陷）。这里把中心的可移动范围收窄
+        // 1.25vh，用 calc 补偿，两端就都能收在轨道内。
+        const setThumb = (id, pct) => {
+          const el = document.getElementById(id);
+          if (el == null) return;
+          const bias = (0.5 - pct / 100) * 2.5;
+          el.style.left = `calc(${pct.toFixed(4)}% + ${bias.toFixed(4)}vh)`;
+        };
         if (key === 'offset') {
           val = Math.round(Math.max(-300, Math.min(300, val)));
           state.settings.offset = val;
           document.getElementById('val-offset').textContent = val + 'ms';
-          document.getElementById('thumb-offset').style.left = ((val + 300) / 600 * 100) + '%';
+          setThumb('thumb-offset', (val + 300) / 600 * 100);
         } else if (key === 'notesize') {
           val = Math.round(Math.max(0.8, Math.min(1.4, val)) * 100) / 100;
           state.settings.notesize = val;
           document.getElementById('val-notesize').textContent = val.toFixed(2) + 'x';
-          document.getElementById('thumb-notesize').style.left = ((val - 0.8) / 0.6 * 100) + '%';
+          setThumb('thumb-notesize', (val - 0.8) / 0.6 * 100);
         } else if (key === 'bgdim') {
           val = Math.round(Math.max(10, Math.min(100, val)));
           state.settings.bgdim = val;
           document.getElementById('val-bgdim').textContent = val + '%';
-          document.getElementById('thumb-bgdim').style.left = ((val - 10) / 90 * 100) + '%';
+          setThumb('thumb-bgdim', (val - 10) / 90 * 100);
           document.documentElement.style.setProperty('--bg-brightness', (val / 100).toFixed(2));
         } else if (key === 'bgmvol') {
           val = Math.round(Math.max(0, Math.min(100, val)));
           state.settings.bgmvol = val;
           document.getElementById('val-bgmvol').textContent = val + '%';
-          document.getElementById('thumb-bgmvol').style.left = val + '%';
+          setThumb('thumb-bgmvol', val);
         }
       }
 
@@ -1050,6 +1074,9 @@
           track.addEventListener('pointermove', onMove);
           track.addEventListener('pointerup', onUp);
         });
+        // 用 data-val 把滑块位置重新算一遍：HTML 里写死的 left:100% 会探出轨道
+        const initial = parseFloat(track.dataset.val);
+        if (Number.isFinite(initial)) updateSettingSlider(track.dataset.slider, initial);
       });
 
       const swHitSound = document.getElementById('sw-hitsound');
@@ -1058,29 +1085,8 @@
         swHitSound.classList.toggle('on', state.settings.hitsound);
       };
 
-      let audioCtx = null;
-      function playPreviewHitSound() {
-        if (!state.settings.hitsound) return;
-        try {
-          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(1180, audioCtx.currentTime);
-          osc.frequency.exponentialRampToValueAtTime(320, audioCtx.currentTime + 0.045);
-          gain.gain.setValueAtTime(0.28, audioCtx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
-          osc.connect(gain); gain.connect(audioCtx.destination);
-          osc.start(); osc.stop(audioCtx.currentTime + 0.055);
-        } catch (_) {}
-      }
-
-      document.getElementById('set-hit-test-area').addEventListener('pointerdown', () => {
-        playPreviewHitSound();
-        const noteEl = document.getElementById('set-note-preview');
-        noteEl.classList.add('hit');
-        setTimeout(() => noteEl.classList.remove('hit'), 110);
-      });
+      // 打击测试区交给 main.ts 里的 SettingsHitTest 驱动：蓝键掉落、到黄线自动打击、
+      // 音效取材质包里的 click.ogg。这里不再合成振荡器音，也不再绑 pointerdown。
 
       document.getElementById('btn-set-stat-diff').onclick = () => {
         state.statDiffIdx = (state.statDiffIdx + 1) % STAT_DIFFS.length;
@@ -1299,6 +1305,8 @@
         },
         onPlayStart: cb => { state.playCb = cb; },
         onViewChange: cb => { state.viewCb = typeof cb === 'function' ? cb : null; },
+        onLoading: cb => { state.loadingCb = typeof cb === 'function' ? cb : null; },
+        onSettingsTab: cb => { state.settingsTabCb = typeof cb === 'function' ? cb : null; },
         onSongFocus: cb => { state.focusCb = typeof cb === 'function' ? cb : null; },
         getSettings: () => ({ ...state.settings }),
         setOffset: ms => {
@@ -1307,7 +1315,11 @@
           const track = document.querySelector('.set-track[data-slider="offset"]');
           if (track) track.dataset.val = String(value);
           const thumb = document.getElementById('thumb-offset');
-          if (thumb) thumb.style.left = `${((value + 300) / 600) * 100}%`;
+          if (thumb) {
+            const pct = ((value + 300) / 600) * 100;
+            const bias = (0.5 - pct / 100) * 2.5;
+            thumb.style.left = `calc(${pct.toFixed(4)}% + ${bias.toFixed(4)}vh)`;
+          }
           const label = document.getElementById('val-offset');
           if (label) label.textContent = `${value > 0 ? '+' : ''}${value}ms`;
         },

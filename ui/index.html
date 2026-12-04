@@ -95,16 +95,18 @@
       <div class="up-name-wrap">
         <span class="up-name" id="up-name">Hypixice</span>
       </div>
-      <div class="up-avatar-box">
-        <img id="up-avatar" class="up-avatar-img" alt="avatar" />
+      <div class="up-avatar-col">
+        <div class="up-avatar-box">
+          <img id="up-avatar" class="up-avatar-img" alt="avatar" />
+        </div>
+        <div class="up-rks-bar">
+          <span class="up-rks-num tabular" id="up-rks">10.12</span>
+        </div>
       </div>
       <div class="up-stats-col">
         <div class="up-challenge-wrap">
           <div class="up-challenge-ribbon"></div>
           <span class="up-challenge-num tabular" id="up-challenge">32</span>
-        </div>
-        <div class="up-rks-bar">
-          <span class="up-rks-num tabular" id="up-rks">10.12</span>
         </div>
       </div>
     </div>
@@ -400,7 +402,13 @@
           <span class="set-note-arrows">»</span>
         </div>
         <div class="set-judge-line"></div>
-        <div class="set-test-tip">点击右侧区域试听打击音效与判定反馈</div>
+        <div class="set-hit-stats" id="set-hit-stats">
+          <div class="set-hit-stat"><span>平均延迟</span><b class="tabular" id="set-hit-mean">--</b></div>
+          <div class="set-hit-stat"><span>采样</span><b class="tabular" id="set-hit-count">0</b></div>
+          <button class="set-hit-btn" type="button" id="btn-hit-clear">清空</button>
+          <button class="set-hit-btn" type="button" id="btn-hit-apply">应用</button>
+        </div>
+        <div class="set-test-tip">音符落到黄线自动打击，跟着节拍点右侧可采样延迟</div>
       </div>
     </div>
 
@@ -515,6 +523,17 @@
             <small>允许调整倍速与段落循环练习（不计入成绩）</small>
           </div>
           <div class="set-switch" id="sw-mod-practice"><div class="set-switch-knob"></div></div>
+        </div>
+        <div class="set-mod-card set-mod-card--pack">
+          <div class="set-mod-info">
+            <strong>自定义材质包</strong>
+            <small id="pack-status">当前：默认材质包</small>
+          </div>
+          <div class="set-pack-actions">
+            <input type="file" id="pack-file" accept=".pack,.zip" hidden />
+            <button class="set-hit-btn" type="button" id="btn-pack-import">导入</button>
+            <button class="set-hit-btn" type="button" id="btn-pack-reset">还原</button>
+          </div>
         </div>
       </div>
     </div>

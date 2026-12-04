@@ -1367,6 +1367,8 @@ interact.setMouseEvent({
   mousedownCallback(evt: MouseEvent) {
     const idx = evt.button;
     const { x, y } = getPos(evt);
+    // 画布左上角的暂停键优先吃掉这一下，别让它同时被当成判定输入
+    if (hitPauseButton(x, y)) return;
     trackNoiseContact(`mouse${idx}`, { x, y, type: 'mouse', id: idx });
     // 噪域内的按下被吞掉（区域 active 时）；只有被噪域吃掉的手指才点亮光环。
     if (noiseBlockedAt(x, y)) {
@@ -1432,6 +1434,8 @@ interact.setTouchEvent({
   touchstartCallback(evt: TouchEvent) {
     for (const touch of evt.changedTouches) {
       const { x, y } = getPos(touch);
+      // 画布左上角的暂停键优先吃掉这一下，别让它同时被当成判定输入
+      if (hitPauseButton(x, y)) continue;
       trackNoiseContact(`touch${touch.identifier}`, { x, y, type: 'touch', id: touch.identifier });
       if (noiseBlockedAt(x, y)) {
         noiseBlockedPointers.add(`touch${touch.identifier}`);
@@ -3400,8 +3404,12 @@ function hudColorRgb(name: string): number[] | null {
   if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return null;
   return [r, g, b];
 }
+/** 画布暂停键的命中区（canvasfg 后备像素），由 drawPauseButton 每帧刷新 */
+const pauseButtonHit = { x: 0, y: 0, r: 0 };
 function drawPauseButton() {
-  // 标准方形的暂停图标：整体边长 = 0.62 * lineScale * hudS，两根竖条按比例内缩，避免竖向拉伸。
+  // 这个画布上的暂停键就是玩家看到的唯一暂停键（用户要求用游戏自己的 HUD，
+  // 而不是宿主页那套设计稿按钮）。宿主页的 .phiplay-hud-pause 已经在 app.css 里隐藏。
+
   const hudS = (() => { const v = Number(renderParameters['hud.scale']); return Number.isFinite(v) && v > 0 ? v : 1; })();
   const icon = app.lineScale * hudS * 0.66;
   const marginX = app.lineScale * hudS * 0.34;
@@ -3419,6 +3427,11 @@ function drawPauseButton() {
   // 否则图标会被画在画布原点 (0,0)，表现为「暂停按钮跑到左上角、还被裁掉一半」。
   if (!beginHudTransform('pause', marginX + icon / 2, marginY + icon / 2)) ctxfg.translate(marginX + icon / 2, marginY + icon / 2);
   ctxfg.fillStyle = hudColor('pause');
+  // 记下这个图标在画布后备像素里的位置，供输入层做命中判定（见 hitPauseButton）。
+  const m = ctxfg.getTransform();
+  pauseButtonHit.x = m.e;
+  pauseButtonHit.y = m.f;
+  pauseButtonHit.r = (Math.abs(m.a) * icon) / 2 + Math.abs(m.a) * icon * 0.35;
   if (paused) {
     ctxfg.beginPath();
     ctxfg.moveTo(-icon * 0.16, -barH / 2);
@@ -3432,7 +3445,19 @@ function drawPauseButton() {
   }
   ctxfg.restore();
 }
-// RPE extended.colorEvents：判定线着色（乘法着色，保留贴图自身的 alpha）。
+/**
+ * 画布上的暂停键是玩家唯一能看到的暂停入口（宿主页那个设计稿按钮已隐藏），
+ * 所以必须自己判定点击：命中就切一次暂停，并吃掉这次输入。
+ */
+function hitPauseButton(x: number, y: number): boolean {
+  if (pauseButtonHit.r <= 0) return false;
+  const dx = x - pauseButtonHit.x;
+  const dy = y - pauseButtonHit.y;
+  if (dx * dx + dy * dy > pauseButtonHit.r * pauseButtonHit.r) return false;
+  if (emitter.eq('play')) void mainPause();
+  else if (emitter.eq('pause')) void mainPlay();
+  return true;
+}
 // 旧实现用异步的 imgShader（CPU 逐像素 getImageData/putImageData）生成着色图，未就绪时先画原图：
 // enchanted love 里「图形总是闪白」就是这里 —— 每个新颜色第一次出现时会画出 1-2 帧未着色的白色贴图。
 // 改为离屏画布同步着色（multiply 填色 + destination-in 还原 alpha），结果按量化颜色缓存在 LRU 里，

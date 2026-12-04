@@ -32,7 +32,8 @@ export function challengeValue(scores: readonly StoredScore[]): number {
 }
 
 export function gradeOf(acc: number): string {
-  if (acc >= 100) return 'phi';
+  // 评级字符串直接用设计稿里的字符：φ / V / S / A / B / C / F
+  if (acc >= 100) return 'φ';
   if (acc >= 96) return 'V';
   if (acc >= 92) return 'S';
   if (acc >= 88) return 'A';

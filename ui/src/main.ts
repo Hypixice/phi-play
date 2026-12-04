@@ -8,10 +8,17 @@ import './app.css';
 import './extras.css';
 import { assetUrl, cacheSupported, precache, STATIC_ASSETS, audioUrl } from './assets';
 import { chapterBgm, enterView, silenceUi, sfx, songPreview } from './audio';
-import { createCalibration, type CalibrationWidget } from './calibration';
 import { chapters, coverFor, placeholderCover, type Chapter } from './chapters';
 import { importChartFile } from './chart-import';
+import { SettingsHitTest } from './hit-test';
 import { openChapterMenu, openManager, promptText } from './menu';
+import {
+  clearCustomPack,
+  currentPackLabel,
+  getPackSounds,
+  importCustomPack,
+  resolvePack
+} from './pack';
 import { mountPlayer, type PlayHandle, type PlayResult } from './play-host';
 import { challengeValue, gradeOf, totalRks } from './rks';
 import { storage, type StoredChart, type StoredScore } from './storage';
@@ -48,6 +55,10 @@ interface PhigrosUiBridge {
   onPlayStart(cb: (song: UiSong, diff: { key: string; level: string }, mods: Record<string, unknown>, settings: Record<string, unknown>) => void): void;
   onSongFocus(cb: (song: UiSong | undefined) => void): void;
   onViewChange(cb: (view: string) => void): void;
+  /** 场景过渡开始（宿主用来掐掉当前视图的音乐） */
+  onLoading(cb: () => void): void;
+  /** 设置页 tab 切换（'play' / 'account' / 'other' / 'mod'） */
+  onSettingsTab(cb: (tab: string) => void): void;
   getSettings(): UiSettings;
   setOffset(ms: number): void;
   finishChartLoading(): void;
@@ -115,11 +126,37 @@ function statsOf(list: StoredChart[]): UiChapter['stats'] {
   return { all: list.length, clear, fc, phi };
 }
 
+/**
+ * 早期版本把核心的 0~1 accuracy 原样存进了成绩（于是显示成 1.00%、评级算成 F），
+ * 这里在读取时一次性把旧数据换算回百分数，避免老存档一直显示错。
+ */
+async function normalizeStoredScores(): Promise<void> {
+  let changed = false;
+  for (const score of scores) {
+    let dirty = false;
+    if (score.score > 0 && score.acc > 0 && score.acc <= 1) {
+      score.acc = score.acc * 100;
+      dirty = true;
+    }
+    const grade = gradeOf(score.acc);
+    if (score.grade !== grade) {
+      score.grade = grade;
+      dirty = true;
+    }
+    if (dirty) {
+      await storage.putScore(score);
+      changed = true;
+    }
+  }
+  if (changed) console.info('[phiplay] 已把旧成绩的准确率换算成百分数并重算评级');
+}
+
 async function refreshAll(): Promise<void> {
   const list = await storage.listCharts();
   charts.clear();
   for (const chart of list) charts.set(chart.id, chart);
   scores = await storage.listScores();
+  await normalizeStoredScores();
 
   const stored = await storage.getProfileValue<UiSettings>('settings');
   if (stored != null) settings = { ...settings, ...stored };
@@ -235,26 +272,76 @@ function bindImport(): void {
 }
 
 /** 设置页右侧常驻的延迟校准组件（进入设置页自动开始落键与节拍音） */
-let calibration: CalibrationWidget | null = null;
+let hitTest: SettingsHitTest | null = null;
+/** 设置页打击测试用的音效（取自材质包的 click.ogg），懒加载 */
+let packHitSound: HTMLAudioElement | null = null;
 
-function bindCalibration(): void {
-  if (calibration != null) return;
-  calibration = createCalibration({
+function buildHitTest(): void {
+  if (hitTest != null) return;
+  const widget = new SettingsHitTest({
     getOffset: () => settings.offset,
-    onApply: offset => {
+    applyOffset: offset => {
       settings.offset = offset;
       ui.setOffset(offset);
       void saveSettings();
       sfx.play('ui-click', 0.35);
+    },
+    playSound: () => {
+      if (settings.hitsound !== true) return;
+      try {
+        if (packHitSound == null) return;
+        packHitSound.currentTime = 0;
+        void packHitSound.play();
+      } catch (_) {}
     }
   });
-  calibration.mount();
+  widget.mount();
+  hitTest = widget;
 }
 
-function startPlay(song: UiSong, diffKey: string, incoming: Record<string, unknown> = {}, mods: Record<string, unknown> = {}): void {
+/**
+ * 材质包里的打击音效：设置页的打击测试区必须用「材质包自带的 click」，
+ * 而不是临时合成的振荡器音——否则试听和实战听到的不是同一个东西。
+ */
+async function loadPackHitSound(): Promise<void> {
+  if (packHitSound != null) return;
+  try {
+    const sounds = await getPackSounds();
+    const url = sounds.click ?? sounds.hit ?? sounds.flick;
+    if (url == null) return;
+    const audio = new Audio(url);
+    audio.preload = 'auto';
+    audio.volume = 0.55;
+    packHitSound = audio;
+  } catch (error) {
+    console.warn('[phiplay] 材质包打击音效加载失败', error);
+  }
+}
+
+let currentView = 'chapter';
+let currentSettingsTab = 'play';
+
+/** 只让打击测试区在「设置 → 游玩」tab 可见时跑 */
+function syncHitTest(): void {
+  if (hitTest == null) return;
+  if (currentView === 'settings' && currentSettingsTab === 'play') {
+    void loadPackHitSound().then(() => hitTest?.start());
+  } else {
+    hitTest.stop();
+  }
+}
+
+async function startPlay(song: UiSong, diffKey: string, incoming: Record<string, unknown> = {}, mods: Record<string, unknown> = {}): Promise<void> {
   const chart = charts.get(song.id);
   if (chart == null) return;
   void silenceUi();
+  // 默认包 / 用户导入的自定义包，由 pack.ts 决定，核心只吃最终字节
+  let packBytes: ArrayBuffer | undefined;
+  try {
+    packBytes = (await resolvePack()).bytes;
+  } catch (error) {
+    console.warn('[phiplay] 材质包读取失败，用核心内置素材开局', error);
+  }
   const num = (key: string, fallback: number): number => {
     const value = Number(incoming[key] ?? settings[key as keyof UiSettings]);
     return Number.isFinite(value) ? value : fallback;
@@ -266,10 +353,13 @@ function startPlay(song: UiSong, diffKey: string, incoming: Record<string, unkno
     diff: diffKey,
     // 只有玩家在选曲页点开 Auto Play 才自动演奏（此前核心默认自动，已修）
     autoplay: mods.autoplay === true,
-    resourcePackUrl: './packs/phi-default.pack',
+    resourcePack: packBytes,
+    cover: coverFor(chart),
     chartOffset: num('offset', 0),
-    // 核心的 noteScale 以 0.1 为基准（TW 里默认 0.11 才是正常大小），UI 的 1.0x 对应 0.11
-    noteScale: (Number(settings.notesize) || 1) * 0.11,
+    // 核心的 noteScale 是「音符像素/舞台像素」比例，0.05~0.25。
+    // 1.0x 映射到 0.07：0.11、0.085 都试过，用户反馈仍然偏大；设置页 0.8x~1.4x
+    // 就是 0.056~0.098，下限还在核心允许的 0.05 之上。
+    noteScale: (Number(settings.notesize) || 1) * 0.07,
     backgroundDim: Math.max(0, Math.min(1, num('bgdim', 54) / 100)),
     musicVolume: num('bgmvol', 100) / 100,
     soundVolume: settings.hitsound === false ? 0 : 1,
@@ -300,6 +390,11 @@ async function finishPlay(song: UiSong, diffKey: string, result: PlayResult): Pr
   const chart = charts.get(song.id);
   const level = chart?.diffs.find(diff => diff.name === diffKey)?.level ?? '?';
   const grade = gradeOf(result.acc);
+  const previousBest = Math.round(
+    scores
+      .filter(score => score.chartId === song.id && score.diff === diffKey)
+      .reduce((max, score) => Math.max(max, score.score), 0)
+  );
   if (result.finished && result.maxCombo > 0) {
     await storage.putScore({
       chartId: song.id,
@@ -320,7 +415,9 @@ async function finishPlay(song: UiSong, diffKey: string, result: PlayResult): Pr
     score: result.score,
     acc: result.acc,
     grade,
-    combo: result.maxCombo
+    combo: result.maxCombo,
+    // 刷新之后的最高分已经是这次的成绩了，结算页要跟「刷新前的旧最高分」比才算得出增量
+    best: previousBest
   });
 }
 
@@ -345,6 +442,79 @@ function bindButtonSounds(): void {
     }
     if (target.closest('button, .phi-btn, [data-role]') != null) sfx.play('ui-click', 0.3);
   }, true);
+}
+
+/** 标题页/开屏的「点击屏幕」音效：材质包外的素材，走 ui-touch-start（源自 TouchToStart0） */
+function bindTitleTouchSound(): void {
+  const views = ['#view-studio', '#view-warning', '#view-title'];
+  document.addEventListener('pointerdown', event => {
+    const target = event.target as HTMLElement | null;
+    if (target == null) return;
+    if (target.closest('#btn-agree-accept') != null) {
+      sfx.play('ui-touch-start', 0.5);
+      return;
+    }
+    for (const selector of views) {
+      const el = document.querySelector(selector);
+      if (el != null && el.classList.contains('active') && el.contains(target)) {
+        sfx.play('ui-touch-start', 0.5);
+        return;
+      }
+    }
+  }, true);
+}
+
+/** MOD 页：导入 / 还原自定义材质包 */
+function bindPackUpload(): void {
+  const input = document.getElementById('pack-file');
+  const importBtn = document.getElementById('btn-pack-import');
+  const resetBtn = document.getElementById('btn-pack-reset');
+  if (!(input instanceof HTMLInputElement) || importBtn == null || resetBtn == null) return;
+
+  importBtn.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => {
+    const file = input.files?.[0];
+    input.value = '';
+    if (file == null) return;
+    void importCustomPack(file)
+      .then(async name => {
+        await refreshPackLabel();
+        // 换了包，设置页试听用的音效也得跟着换
+        packHitSound = null;
+        await loadPackHitSound();
+        toast(`已启用材质包：${name}`);
+      })
+      .catch((error: Error) => {
+        console.warn('[phiplay] 材质包导入失败', error);
+        toast(`导入失败：${error.message}`);
+      });
+  });
+  resetBtn.addEventListener('click', () => {
+    void clearCustomPack().then(async () => {
+      await refreshPackLabel();
+      packHitSound = null;
+      await loadPackHitSound();
+      toast('已还原默认材质包');
+    });
+  });
+}
+
+function toast(text: string): void {
+  const el = document.getElementById('toast');
+  if (el == null) return;
+  el.textContent = text;
+  el.classList.add('show');
+  window.setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+async function refreshPackLabel(): Promise<void> {
+  const el = document.getElementById('pack-status');
+  if (el == null) return;
+  try {
+    el.textContent = `当前：${await currentPackLabel()}`;
+  } catch {
+    el.textContent = '当前：默认材质包';
+  }
 }
 
 /** 选曲页背景的轻微视差（跟随指针做 y 轴位移） */
@@ -406,7 +576,7 @@ function boot(): void {
   window.addEventListener('pointerdown', unlock);
 
   ui.onPlayStart((song, diff, mods, incoming) => {
-    startPlay(song, diff.key, incoming ?? {}, mods ?? {});
+    void startPlay(song, diff.key, incoming ?? {}, mods ?? {});
   });
 
   ui.onSongFocus(song => {
@@ -419,37 +589,50 @@ function boot(): void {
     void enterView('song', charts.get(song.id));
   });
 
+  // 场景过渡一开始就掐掉上一屏的音乐，别让预览曲一直响到 loading 结束
+  ui.onLoading(() => {
+    void silenceUi();
+  });
+
+  ui.onSettingsTab(tab => {
+    currentSettingsTab = tab;
+    syncHitTest();
+  });
+
   ui.onViewChange(view => {
+    currentView = view;
     if (view === 'play') {
       void silenceUi();
-      calibration?.stop();
+      syncHitTest();
       return;
     }
     if (view === 'settings') {
-      // 设置页停留期间持续播放节拍音 + 掉键校准
       void silenceUi();
-      calibration?.start();
+      syncHitTest();
       return;
     }
-    calibration?.stop();
+    syncHitTest();
     void enterView(view, focusedChartId != null ? charts.get(focusedChartId) : undefined);
   });
 
   bindImport();
-  bindCalibration();
+  buildHitTest();
+  bindPackUpload();
+  bindTitleTouchSound();
   bindButtonSounds();
   bindParallax();
 
   void storage.init()
     .then(refreshAll)
     .then(() => {
-      bindCalibration();
+      buildHitTest();
       // 停在章节页时铺 BGM（等第一次手势后再真正播放）
       window.setTimeout(() => {
         const view = document.querySelector('.view.active')?.id ?? '';
         if (view === 'view-chapter') void chapterBgm.play('chapter');
       }, 800);
       void warmCache();
+      void refreshPackLabel();
     })
     .catch(error => console.error('[phiplay] 本地存档初始化失败', error));
 
