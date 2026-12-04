@@ -6,8 +6,9 @@
 import './design-ui.js';
 import './app.css';
 import './extras.css';
-import { chapterBgm, sfx, songPreview } from './audio';
-import { openCalibration } from './calibration';
+import { assetUrl, cacheSupported, precache, STATIC_ASSETS, audioUrl } from './assets';
+import { chapterBgm, enterView, silenceUi, sfx, songPreview } from './audio';
+import { createCalibration, type CalibrationWidget } from './calibration';
 import { chapters, coverFor, placeholderCover, type Chapter } from './chapters';
 import { importChartFile } from './chart-import';
 import { openChapterMenu, openManager, promptText } from './menu';
@@ -43,9 +44,10 @@ interface UiSettings {
 interface PhigrosUiBridge {
   setChapters(chapters: UiChapter[]): void;
   setSongs(songs: UiSong[]): void;
-  setUserInfo(info: { name?: string; rks?: number; challenge?: number; avatar?: string | null }): void;
+  setUserInfo(info: { name?: string; rks?: number | string; challenge?: number | string; avatar?: string | null }): void;
   onPlayStart(cb: (song: UiSong, diff: { key: string; level: string }, mods: Record<string, unknown>, settings: Record<string, unknown>) => void): void;
   onSongFocus(cb: (song: UiSong | undefined) => void): void;
+  onViewChange(cb: (view: string) => void): void;
   getSettings(): UiSettings;
   setOffset(ms: number): void;
   finishChartLoading(): void;
@@ -71,6 +73,7 @@ let chapterList: Chapter[] = [];
 let settings: UiSettings = { offset: 0, notesize: 1, bgdim: 54, hitsound: true, bgmvol: 100 };
 let player: PlayHandle | null = null;
 let importing = false;
+let focusedChartId: string | null = null;
 
 function toSong(chart: StoredChart): UiSong {
   const diffs: UiSong['diffs'] = {};
@@ -132,7 +135,6 @@ async function refreshAll(): Promise<void> {
       stats: statsOf(owned)
     };
   });
-  // 未分组的谱面挂在第一个章节后面
   const loose = list.filter(chart => chart.chapterId != null && !chapterList.some(chapter => chapter.id === chart.chapterId));
   if (loose.length > 0) {
     uiChapters.push({ id: 'loose', title: '其他', cover: coverFor(loose[0]), stats: statsOf(loose) });
@@ -144,10 +146,20 @@ async function refreshAll(): Promise<void> {
   const rks = totalRks(scores);
   ui.setUserInfo({
     name: profile?.name ?? 'PhiPlayer',
-    rks: Number(rks.toFixed(2)),
+    rks: rks.toFixed(2),
     challenge: Number(challengeValue(scores).toFixed(1)),
-    avatar: profile?.avatar ?? null
+    avatar: await resolveAvatar(profile?.avatar ?? null)
   });
+}
+
+/** 默认头像走本地缓存；用户自定义 dataURL 直接用 */
+async function resolveAvatar(custom: string | null): Promise<string | null> {
+  if (custom != null && custom.length > 0) return custom;
+  try {
+    return await assetUrl('./avatar/default.png');
+  } catch {
+    return './avatar/default.png';
+  }
 }
 
 async function saveSettings(): Promise<void> {
@@ -177,7 +189,6 @@ function bindImport(): void {
       for (const file of files) {
         try {
           const chart = await importChartFile(file);
-          // 同一个文件名重复导入时覆盖旧记录，避免出现两份
           const existing = Array.from(charts.values()).find(item => item.fileName === chart.fileName);
           if (existing != null) chart.id = existing.id;
           await storage.putChart(chart);
@@ -223,35 +234,27 @@ function bindImport(): void {
   };
 }
 
-/** 设置页里插一个「延迟校准」入口（设计稿只有滑块） */
+/** 设置页右侧常驻的延迟校准组件（进入设置页自动开始落键与节拍音） */
+let calibration: CalibrationWidget | null = null;
+
 function bindCalibration(): void {
-  const hint = document.querySelector('#set-panel-play .set-item-hint');
-  if (hint == null || document.getElementById('btn-calibrate') != null) return;
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.id = 'btn-calibrate';
-  button.className = 'phi-btn';
-  button.textContent = '延迟校准';
-  button.style.marginTop = '10px';
-  button.addEventListener('click', () => {
-    openCalibration({
-      initialOffset: settings.offset,
-      onApply: offset => {
-        settings.offset = offset;
-        ui.setOffset(offset);
-        void saveSettings();
-        sfx.play('ui-click', 0.35);
-      }
-    });
+  if (calibration != null) return;
+  calibration = createCalibration({
+    getOffset: () => settings.offset,
+    onApply: offset => {
+      settings.offset = offset;
+      ui.setOffset(offset);
+      void saveSettings();
+      sfx.play('ui-click', 0.35);
+    }
   });
-  hint.after(button);
+  calibration.mount();
 }
 
-function startPlay(song: UiSong, diffKey: string, incoming: Record<string, unknown> = {}): void {
+function startPlay(song: UiSong, diffKey: string, incoming: Record<string, unknown> = {}, mods: Record<string, unknown> = {}): void {
   const chart = charts.get(song.id);
   if (chart == null) return;
-  songPreview.stop();
-  chapterBgm.stop();
+  void silenceUi();
   const num = (key: string, fallback: number): number => {
     const value = Number(incoming[key] ?? settings[key as keyof UiSettings]);
     return Number.isFinite(value) ? value : fallback;
@@ -261,18 +264,34 @@ function startPlay(song: UiSong, diffKey: string, incoming: Record<string, unkno
   player = mountPlayer({
     chart,
     diff: diffKey,
-    autoplay: false,
+    // 只有玩家在选曲页点开 Auto Play 才自动演奏（此前核心默认自动，已修）
+    autoplay: mods.autoplay === true,
     resourcePackUrl: './packs/phi-default.pack',
     chartOffset: num('offset', 0),
-    noteScale: num('notesize', 1),
+    // 核心的 noteScale 以 0.1 为基准（TW 里默认 0.11 才是正常大小），UI 的 1.0x 对应 0.11
+    noteScale: (Number(settings.notesize) || 1) * 0.11,
     backgroundDim: Math.max(0, Math.min(1, num('bgdim', 54) / 100)),
     musicVolume: num('bgmvol', 100) / 100,
     soundVolume: settings.hitsound === false ? 0 : 1,
+    // 核心画出第一帧后再撤下设计稿的加载页，避免黑屏
+    onPlayable: () => ui.finishChartLoading(),
     onResult: (result: PlayResult) => finishPlay(song, diffKey, result),
+    // 重开：丢掉旧实例后按当前设置重新加载同一谱面
+    onRestart: () => {
+      player = null;
+      startPlay(song, diffKey, incoming, mods);
+    },
+    // 退出：借用设计稿的暂停退出按钮，走它自带的场景过渡回到选曲页
+    onQuit: () => {
+      player = null;
+      const quit = document.getElementById('btn-pause-quit');
+      if (quit instanceof HTMLElement) quit.click();
+    },
     onError: (message: string) => {
       console.error('[phiplay] 播放失败', message);
       player?.destroy();
       player = null;
+      ui.finishChartLoading();
     }
   });
 }
@@ -281,26 +300,91 @@ async function finishPlay(song: UiSong, diffKey: string, result: PlayResult): Pr
   const chart = charts.get(song.id);
   const level = chart?.diffs.find(diff => diff.name === diffKey)?.level ?? '?';
   const grade = gradeOf(result.acc);
-  await storage.putScore({
-    chartId: song.id,
-    diff: diffKey,
-    score: result.score,
-    acc: result.acc,
-    grade,
-    combo: result.maxCombo,
-    ts: Date.now(),
-    level
-  });
+  if (result.finished && result.maxCombo > 0) {
+    await storage.putScore({
+      chartId: song.id,
+      diff: diffKey,
+      score: result.score,
+      acc: result.acc,
+      grade,
+      combo: result.maxCombo,
+      ts: Date.now(),
+      level
+    });
+  }
   player?.destroy();
   player = null;
   await refreshAll();
-  sfx.play('ui-result', 0.4);
+  sfx.play('ui-result', 0.45);
   ui.showResult({
     score: result.score,
     acc: result.acc,
     grade,
     combo: result.maxCombo
   });
+}
+
+/** 全局按钮音效：设计稿里所有可点元素都给一个反馈声 */
+function bindButtonSounds(): void {
+  const map: Array<[string, string]> = [
+    ['#btn-start-play', 'ui-start'],
+    ['#btn-pause, #btn-pause-resume', 'ui-pause'],
+    ['#btn-pause-quit, #btn-pause-restart', 'ui-pause-back'],
+    ['.chapter-card, .ch-play-btn', 'ui-expand'],
+    ['.song-row', 'ui-switch'],
+    ['#btn-import, #btn-chap-settings, .set-tab, .corner-tl, #btn-res-restart, #btn-result-next', 'ui-click']
+  ];
+  document.addEventListener('pointerdown', event => {
+    const target = event.target as HTMLElement | null;
+    if (target == null) return;
+    for (const [selector, name] of map) {
+      if (target.closest(selector) != null) {
+        sfx.play(name, 0.4);
+        return;
+      }
+    }
+    if (target.closest('button, .phi-btn, [data-role]') != null) sfx.play('ui-click', 0.3);
+  }, true);
+}
+
+/** 选曲页背景的轻微视差（跟随指针做 y 轴位移） */
+function bindParallax(): void {
+  const stage = document.getElementById('bg-stage');
+  if (stage == null) return;
+  let pending = false;
+  let px = 0;
+  let py = 0;
+  document.addEventListener('pointermove', event => {
+    px = (event.clientX / window.innerWidth) * 2 - 1;
+    py = (event.clientY / window.innerHeight) * 2 - 1;
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      const view = document.querySelector('.view.active')?.id;
+      const strength = view === 'view-song' ? 1 : view === 'view-chapter' ? 0.55 : 0;
+      stage.style.setProperty('--phi-px', (px * 10 * strength).toFixed(2));
+      stage.style.setProperty('--phi-py', (py * 14 * strength).toFixed(2));
+    });
+  }, { passive: true });
+}
+
+/** 首次进入把静态资源抓进本地缓存；不支持时静默跳过 */
+async function warmCache(): Promise<void> {
+  if (!cacheSupported()) {
+    console.info('[phiplay] 当前浏览器不支持 CacheStorage，资源将直接走网络');
+    return;
+  }
+  try {
+    await precache(STATIC_ASSETS);
+  } catch (error) {
+    console.warn('[phiplay] 资源缓存失败，继续使用网络资源', error);
+  }
+  try {
+    await sfx.warm(['ui-click', 'ui-switch', 'ui-start', 'ui-pause', 'ui-expand', 'ui-result', 'ui-pause-back']);
+  } catch { /* 忽略 */ }
+  // 顺带把谱面预览要用的音频也预热一份
+  void audioUrl('chapter');
 }
 
 function boot(): void {
@@ -314,48 +398,67 @@ function boot(): void {
   // 首次交互解锁音频（浏览器自动播放策略）
   const unlock = (): void => {
     sfx.unlock();
-    if (!songPreviewActive) chapterBgm.play();
+    const view = document.querySelector('.view.active')?.id ?? '';
+    const chart = focusedChartId != null ? charts.get(focusedChartId) : undefined;
+    void enterView(view.replace(/^view-/, ''), chart);
     window.removeEventListener('pointerdown', unlock);
   };
   window.addEventListener('pointerdown', unlock);
 
-  ui.onPlayStart((song, diff, _mods, incoming) => {
-    startPlay(song, diff.key, incoming ?? {});
-    window.setTimeout(() => ui.finishChartLoading(), 2600);
+  ui.onPlayStart((song, diff, mods, incoming) => {
+    startPlay(song, diff.key, incoming ?? {}, mods ?? {});
   });
 
   ui.onSongFocus(song => {
     if (song == null || song.id.startsWith('__')) {
-      songPreview.stop();
+      focusedChartId = null;
+      void songPreview.stop();
       return;
     }
-    const chart = charts.get(song.id);
-    songPreviewActive = true;
-    chapterBgm.stop();
-    void songPreview.play(chart);
+    focusedChartId = song.id;
+    void enterView('song', charts.get(song.id));
+  });
+
+  ui.onViewChange(view => {
+    if (view === 'play') {
+      void silenceUi();
+      calibration?.stop();
+      return;
+    }
+    if (view === 'settings') {
+      // 设置页停留期间持续播放节拍音 + 掉键校准
+      void silenceUi();
+      calibration?.start();
+      return;
+    }
+    calibration?.stop();
+    void enterView(view, focusedChartId != null ? charts.get(focusedChartId) : undefined);
   });
 
   bindImport();
   bindCalibration();
+  bindButtonSounds();
+  bindParallax();
+
   void storage.init()
     .then(refreshAll)
     .then(() => {
       bindCalibration();
       // 停在章节页时铺 BGM（等第一次手势后再真正播放）
       window.setTimeout(() => {
-        if (!songPreviewActive) chapterBgm.play();
-      }, 600);
+        const view = document.querySelector('.view.active')?.id ?? '';
+        if (view === 'view-chapter') void chapterBgm.play('chapter');
+      }, 800);
+      void warmCache();
     })
     .catch(error => console.error('[phiplay] 本地存档初始化失败', error));
 
   window.addEventListener('beforeunload', () => {
     player?.destroy();
     player = null;
-    songPreview.stop();
-    chapterBgm.stop();
+    void songPreview.stop();
+    void chapterBgm.stop();
   });
 }
-
-let songPreviewActive = false;
 
 boot();

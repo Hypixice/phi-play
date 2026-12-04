@@ -1,5 +1,7 @@
 /* UI 框架层的补充样式：只放「设计稿里没有、由框架动态生成」的元素 */
 
+/* ------------------------------------------------------------------ 播放层 */
+
 .phiplay-player-overlay {
   position: fixed;
   inset: 0;
@@ -15,8 +17,88 @@
   height: 100%;
   border: 0;
   display: block;
+  opacity: 0;
+  transition: opacity 260ms ease;
 }
 
+/* 核心还没出画面时完全隐藏（保持设计稿的谱面加载页可见） */
+.phiplay-player-overlay.is-ready .phiplay-player-frame {
+  opacity: 1;
+}
+
+.phiplay-player-overlay.is-loading {
+  background: transparent;
+  pointer-events: none;
+}
+
+.phiplay-loading-hint {
+  position: absolute;
+  bottom: 42px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #d8d8dc;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+.phiplay-player-overlay.is-ready .phiplay-loading-hint {
+  display: none;
+}
+
+/* 暂停：核心画面做模糊，UI 自己铺三个操作按钮 */
+.phiplay-player-overlay.is-paused .phiplay-player-frame {
+  filter: blur(14px) brightness(0.62);
+  transform: scale(1.02);
+}
+
+.phiplay-pause {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 8, 12, 0.28);
+}
+
+.phiplay-player-overlay.is-paused .phiplay-pause {
+  display: flex;
+}
+
+.phiplay-pause__band {
+  display: flex;
+  gap: 28px;
+  padding: 26px 46px;
+  background: rgba(10, 12, 16, 0.72);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.phiplay-pause__btn {
+  width: 62px;
+  height: 62px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 140ms ease, opacity 140ms ease;
+  opacity: 0.82;
+}
+
+.phiplay-pause__btn:hover {
+  transform: scale(1.08);
+  opacity: 1;
+}
+
+.phiplay-pause__btn svg {
+  width: 44px;
+  height: 44px;
+}
+
+/* 成绩图标 */
 .grade-svg {
   max-height: 100%;
   max-width: 100%;
@@ -30,3 +112,130 @@
   height: 100%;
   width: auto;
 }
+
+/* ------------------------------------------------------------------ 字体 */
+
+@font-face {
+  font-family: 'Phigros UI';
+  src: url('/fonts/Phigros.woff2') format('woff2');
+  font-display: swap;
+}
+
+body,
+button,
+input,
+select,
+textarea,
+.tabular {
+  font-family: 'Phigros UI', var(--font-main, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif);
+}
+
+/* ------------------------------------------------- 玩家信息卡：先不显示头衔 */
+
+.up-challenge-wrap,
+#up-challenge {
+  display: none !important;
+}
+
+/* 选曲列表的整块背影：设计稿是 0.42，按需求降到 0.2 */
+.song-left-backdrop {
+  background: var(--phi-card-20) !important;
+  box-shadow: 0 0 32px rgba(0, 0, 0, 0.18) !important;
+}
+
+/* 分数底下那张卡片：0.24 */
+.score-bar,
+.score-bar-inner {
+  background: var(--phi-card-24) !important;
+}
+
+/* 下面那排操作按钮：0.2 */
+.mod-tab {
+  background: var(--phi-card-20) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* 选中态反色：白底黑字 */
+.mod-tab.active {
+  background: #f2f3f5 !important;
+  color: #0b0d11 !important;
+  border-color: #f2f3f5 !important;
+}
+
+.mod-tab.active span,
+.mod-tab.active svg {
+  color: #0b0d11 !important;
+  stroke: #0b0d11 !important;
+}
+
+.btn-toggle.is-active,
+.chip.is-active,
+.song-mod-btn.is-active,
+.mirror-btn.is-active,
+.autoplay-btn.is-active,
+.practice-btn.is-active,
+#btn-mirror.is-active,
+#btn-autoplay.is-active,
+#btn-practice.is-active {
+  background: #f2f3f5 !important;
+  color: #101216 !important;
+  border-color: #f2f3f5 !important;
+}
+
+.btn-toggle.is-active *,
+.song-mod-btn.is-active *,
+#btn-mirror.is-active *,
+#btn-autoplay.is-active *,
+#btn-practice.is-active * {
+  color: #101216 !important;
+  fill: #101216 !important;
+}
+
+/* ------------------------------------------------------------ 结算页排版 */
+
+.res-score-num,
+.result-score,
+#res-score {
+  font-size: clamp(44px, 6.2vw, 92px) !important;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.res-grade,
+#res-grade {
+  font-size: clamp(64px, 9vw, 140px) !important;
+  line-height: 1;
+}
+
+/* --------------------------------------------------------- 背景视差（y 轴） */
+
+#bg-stage .bg-layer-a,
+#bg-stage .bg-layer-b {
+  transform: translate3d(0, calc(var(--phi-py, 0) * 1px), 0)
+             scale(calc(1.06 + var(--phi-scale, 0)));
+  transition: transform 480ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  will-change: transform;
+}
+
+/* 播放层左上角的暂停键（设计稿的 HUD 被核心画面盖住，这里补一个） */
+.phiplay-hud-pause {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.32);
+  color: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  transition: background 140ms ease, opacity 140ms ease;
+  opacity: 0;
+}
+
+.phiplay-player-overlay.is-ready .phiplay-hud-pause { opacity: 1; }
+.phiplay-hud-pause:hover { background: rgba(0, 0, 0, 0.55); }
+.phiplay-hud-pause svg { width: 20px; height: 20px; }
+.phiplay-player-overlay.is-paused .phiplay-hud-pause { opacity: 0; pointer-events: none; }

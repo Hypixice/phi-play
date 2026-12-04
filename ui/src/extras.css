@@ -268,3 +268,62 @@
   justify-content: flex-end;
   gap: 10px;
 }
+
+/* 设置页常驻的延迟校准（右侧竖条，不遮挡左侧设置项） */
+.phi-calibration--inline {
+  position: absolute;
+  inset: auto 4% 6% auto;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+.phi-calibration--inline .phi-calibration__panel {
+  width: 300px;
+  pointer-events: auto;
+  background: rgba(12, 16, 22, 0.72);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+  font-family: inherit;
+}
+
+.phi-calibration--inline .phi-calibration__head {
+  padding: 10px 14px;
+  font-size: 13px;
+  opacity: 0.7;
+  border-bottom: 0;
+}
+
+.phi-calibration--inline .phi-calibration__canvas {
+  width: 260px;
+  height: 360px;
+  margin: 0 auto;
+}
+
+.phi-calibration--inline .phi-calibration__hint {
+  padding: 6px 14px 0;
+  font-size: 11px;
+  line-height: 1.5;
+  opacity: 0.6;
+  text-align: center;
+}
+
+.phi-calibration--inline .phi-calibration__stats {
+  padding: 8px 14px;
+  font-size: 12px;
+  justify-content: center;
+  gap: 12px;
+}
+
+.phi-calibration--inline .phi-calibration__actions {
+  padding: 0 14px 14px;
+  justify-content: center;
+  gap: 8px;
+}
+
+#view-settings { position: relative; }

@@ -298,7 +298,7 @@
           particleCanvas.classList.add('visible');
           titleEl.classList.add('active');
           setTimeout(() => {
-            if (state.view === 'title') agreeOverlay.classList.add('open');
+            if (state.view === 'title' && !agreementAccepted()) agreeOverlay.classList.add('open');
           }, 260);
         }, 600));
       }
@@ -335,6 +335,7 @@
       document.getElementById('btn-agree-accept').addEventListener('click', e => {
         e.stopPropagation();
         agreeOverlay.classList.remove('open');
+        rememberAgreement();
         if (state.view === 'title') {
           enterChapterWithBlackFade();
         }
@@ -419,8 +420,12 @@
         state.sceneTimers = [];
 
         const sl = document.getElementById('scene-loading');
-        const rnd = SONGS[Math.floor(Math.random() * SONGS.length)];
-        document.getElementById('sl-cover').src = rnd.cover;
+        // 过渡画面用真实谱面/章节的曲绘，不再跑设计稿的演示曲目
+        const focusSong = state.allSongs && state.allSongs.length
+          ? (state.allSongs[Math.min(state.curSongIdx, state.allSongs.length - 1)] || state.allSongs[0])
+          : null;
+        const chapterArt = CHAPTERS[state.chapExpanded] ? CHAPTERS[state.chapExpanded].cover : null;
+        document.getElementById('sl-cover').src = (focusSong && focusSong.cover) || chapterArt || '';
         document.getElementById('sl-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
 
         sl.classList.remove('show-art');
@@ -448,8 +453,17 @@
       /* ========================================================================
          8. 视图切换
          ======================================================================== */
+      const AGREEMENT_KEY = 'phi_agreed_v1';
+      function agreementAccepted() {
+        try { return localStorage.getItem(AGREEMENT_KEY) === '1'; } catch (_) { return false; }
+      }
+      function rememberAgreement() {
+        try { localStorage.setItem(AGREEMENT_KEY, '1'); } catch (_) {}
+      }
+
       function switchView(name) {
         state.view = name;
+        try { if (typeof state.viewCb === 'function') state.viewCb(name); } catch (_) {}
         bootMask.classList.add('revealed');
         ['view-chapter', 'view-song', 'view-play', 'view-result', 'view-settings'].forEach(id => {
           document.getElementById(id).classList.toggle('active', id === 'view-' + name);
@@ -1284,6 +1298,7 @@
           }
         },
         onPlayStart: cb => { state.playCb = cb; },
+        onViewChange: cb => { state.viewCb = typeof cb === 'function' ? cb : null; },
         onSongFocus: cb => { state.focusCb = typeof cb === 'function' ? cb : null; },
         getSettings: () => ({ ...state.settings }),
         setOffset: ms => {

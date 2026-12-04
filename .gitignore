@@ -18,3 +18,7 @@ ui/public/engine/
 
 # Pages 组装产物（根目录核心页 + play 目录 UI 版）
 deploy/
+_serve.log
+_serve.err
+美术资源/*.wav
+美术资源/*.ttf
