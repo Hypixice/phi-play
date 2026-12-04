@@ -376,78 +376,129 @@
         pCtx.globalAlpha = 1;
       }
 
-      /* ── 4.2 三角网格扫描线（phispler trigrid 的 2D 近似） ─────────────── */
+      /* ── 4.2 三角网格扫描线（球面透视三角格，参考 phispler trigrid） ───────── */
+
+      let glowSprite = null;
+
+      function buildGlowSprite() {
+        const s = 128;
+        const cv = document.createElement('canvas');
+        cv.width = s;
+        cv.height = s;
+        const g = cv.getContext('2d');
+        const grad = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+        grad.addColorStop(0, 'rgba(232,255,255,1)');
+        grad.addColorStop(0.14, 'rgba(170,245,255,0.66)');
+        grad.addColorStop(0.4, 'rgba(90,196,232,0.2)');
+        grad.addColorStop(1, 'rgba(40,120,180,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, s, s);
+        glowSprite = cv;
+      }
 
       function stepScanlines(dt) {
         const ctx = pCtx;
         if (!ctx) return;
-        // 与光球同一坐标系：用后备像素尺寸，CSS 再整体缩放到屏幕
         const W = particleCanvas.width;
         const H = particleCanvas.height;
+        if (glowSprite == null) buildGlowSprite();
         ctx.clearRect(0, 0, W, H);
-
-        const bg = ctx.createLinearGradient(0, 0, 0, H);
-        bg.addColorStop(0, '#0b1113');
-        bg.addColorStop(0.55, '#0f1b1d');
-        bg.addColorStop(1, '#070c0e');
-        ctx.fillStyle = bg;
-        ctx.fillRect(0, 0, W, H);
-
         scanTime += dt;
-        const bandY = ((scanTime * 0.16) % 1.25 - 0.12) * H;
-        const cell = Math.max(30, Math.min(W, H) / 15);
-        const cols = Math.ceil(W / cell) + 2;
-        const rows = Math.ceil(H / cell) + 2;
-        const drift = scanTime * 0.4;
-        const bandH = H * 0.16;
 
-        // pass 1：整张三角网格（基础态 + 亮带附近，各自单次 stroke）
+        // 球心偏上一点，下面是「穹顶」，越往边缘越被压扁
+        const R = Math.max(W, H) * 0.82;
+        const cx = W * 0.5;
+        const cy = H * 0.46;
+        const bandY = H * (0.12 + 0.76 * ((scanTime * 0.1) % 1));
+        const bandH = H * 0.13;
+
+        // 径向压缩：越远越压扁，直线因此弯成弧
+        const proj = (px, py) => {
+          const u = px - cx;
+          const v = py - cy;
+          const d = Math.hypot(u, v);
+          if (d < 1e-3) return [cx, cy];
+          const k = Math.pow(d / R, 0.7) * R / d;
+          return [cx + u * k, cy + v * k];
+        };
+
+        const cu = R * 0.125;
+        const ch = R * 0.108;
+        const cols = Math.ceil((W * 2.4) / cu);
+        const rows = Math.ceil((H * 2.4) / ch);
+        const x0 = cx - (cols / 2) * cu;
+        const y0 = cy - (rows / 2) * ch;
+
         const base = new Path2D();
         const hot = new Path2D();
-        for (let ry = 0; ry < rows; ry++) {
-          for (let rx = 0; rx < cols; rx++) {
-            const x = rx * cell + Math.sin((ry * 0.62 + drift) * 0.9) * cell * 0.24;
-            const y = ry * cell + Math.cos((rx * 0.55 - drift) * 0.8) * cell * 0.24;
-            const near = Math.abs(y + cell * 0.5 - bandY) < bandH;
-            const target = near ? hot : base;
-            target.moveTo(x, y);
-            target.lineTo(x + cell, y);
-            target.lineTo(x, y + cell);
-            target.closePath();
-            target.moveTo(x + cell, y);
-            target.lineTo(x + cell, y + cell);
-            target.lineTo(x, y + cell);
-            target.closePath();
+        const verts = [];
+
+        // 每条边过中点投两次，形成可见的弧度
+        const edgeInto = (path, ax, ay, bx, by) => {
+          const [ax2, ay2] = proj(ax, ay);
+          const [mx, my] = proj((ax + bx) / 2, (ay + by) / 2);
+          const [bx2, by2] = proj(bx, by);
+          if (bx2 < -80 || bx2 > W + 80 || by2 < -80 || by2 > H + 80) {
+            if (ax2 < -80 || ax2 > W + 80 || ay2 < -80 || ay2 > H + 80) return;
+          }
+          path.moveTo(ax2, ay2);
+          path.quadraticCurveTo(mx * 2 - (ax2 + bx2) / 2, my * 2 - (ay2 + by2) / 2, bx2, by2);
+        };
+
+        for (let j = 0; j <= rows; j++) {
+          for (let i = 0; i <= cols; i++) {
+            const x = x0 + i * cu;
+            const y = y0 + j * ch;
+            const nearBand = Math.abs(y - bandY) < bandH * 2.4;
+            const path = nearBand ? hot : base;
+            if (i < cols) edgeInto(path, x, y, x + cu, y);
+            if (j < rows) edgeInto(path, x, y, x, y + ch);
+            if (i < cols && j < rows) edgeInto(path, x, y, x + cu, y + ch);
+            if (i % 2 === 0 && j % 3 === 0) {
+              const [px, py] = proj(x, y);
+              if (px > 0 && px < W && py > 0 && py < H) verts.push(px, py, y);
+            }
           }
         }
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = 'rgba(96,220,205,0.13)';
+
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineWidth = Math.max(1, W / 1400);
+        ctx.strokeStyle = 'rgba(78,150,178,0.3)';
         ctx.stroke(base);
-        ctx.strokeStyle = 'rgba(168,255,246,0.34)';
+        ctx.lineWidth = Math.max(1, W / 900);
+        ctx.strokeStyle = 'rgba(150,235,255,0.62)';
+        ctx.shadowBlur = W / 90;
+        ctx.shadowColor = 'rgba(96,206,255,0.55)';
         ctx.stroke(hot);
+        ctx.shadowBlur = 0;
 
-        // pass 2：水平扫描线（单次 stroke）
-        const scan = new Path2D();
-        for (let y = 0; y < H; y += 4) {
-          scan.moveTo(0, y + 0.5);
-          scan.lineTo(W, y + 0.5);
+        // 顶点辉光
+        const step = Math.max(1, Math.floor(W / 900));
+        for (let k = 0; k < verts.length; k += 3) {
+          const vx = verts[k];
+          const vy = verts[k + 1];
+          const vyPlane = verts[k + 2];
+          const bandFactor = Math.max(0, 1 - Math.abs(vyPlane - bandY) / (bandH * 3.2));
+          const size = R * 0.05 * (0.55 + bandFactor * 1.15);
+          ctx.globalAlpha = 0.2 + bandFactor * 0.72;
+          ctx.drawImage(glowSprite, vx - size, vy - size, size * 2, size * 2);
         }
-        ctx.strokeStyle = 'rgba(150,255,240,0.045)';
-        ctx.stroke(scan);
+        ctx.globalAlpha = 1;
 
-        // pass 3：扫过的亮带
-        const sweep = ctx.createLinearGradient(0, bandY - bandH, 0, bandY + bandH);
-        sweep.addColorStop(0, 'rgba(120,240,225,0)');
-        sweep.addColorStop(0.45, 'rgba(150,255,240,0.13)');
-        sweep.addColorStop(0.5, 'rgba(210,255,252,0.2)');
-        sweep.addColorStop(1, 'rgba(120,240,225,0)');
-        ctx.fillStyle = sweep;
-        ctx.fillRect(0, bandY - bandH, W, bandH * 2);
+        // 底部的大光晕
+        const bloom = ctx.createRadialGradient(cx + R * 0.16, cy + R * 0.52, 0, cx + R * 0.16, cy + R * 0.52, R * 0.44);
+        bloom.addColorStop(0, 'rgba(190,235,255,0.2)');
+        bloom.addColorStop(0.45, 'rgba(120,190,240,0.07)');
+        bloom.addColorStop(1, 'rgba(80,150,210,0)');
+        ctx.fillStyle = bloom;
+        ctx.fillRect(0, 0, W, H);
 
-        // pass 4：压暗四角
-        const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.26, W / 2, H / 2, Math.max(W, H) * 0.72);
+        ctx.globalCompositeOperation = 'source-over';
+
+        // 压暗四角
+        const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.78);
         vig.addColorStop(0, 'rgba(0,0,0,0)');
-        vig.addColorStop(1, 'rgba(0,0,0,0.62)');
+        vig.addColorStop(1, 'rgba(0,0,0,0.72)');
         ctx.fillStyle = vig;
         ctx.fillRect(0, 0, W, H);
       }

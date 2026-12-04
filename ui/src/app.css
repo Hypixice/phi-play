@@ -568,6 +568,16 @@ body.challenge-mode .title-tap {
   mix-blend-mode: screen;
 }
 
+/* 其他页的链接行：整行跟着斜边斜，文字再反向正交 */
+.set-other-links .set-link-row {
+  transform: skewX(var(--slant));
+}
+
+.set-other-links .set-link-row > span,
+.set-other-links .set-link-arrow {
+  transform: skewX(var(--unslant));
+}
+
 /* 游玩设置页里的「自定义材质包」行 */
 .set-play-pack {
   display: flex;
