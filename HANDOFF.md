@@ -1,6 +1,6 @@
 # PhiPlay 交接文档
 
-> 更新：2026-12-04 21:20 ｜ 当前提交：`457a80a` ｜ 线上：<https://hypixice.github.io/phi-play/play/>
+> 更新：2026-12-05 09:50 ｜ 当前提交：`0402e52`（+ 本交接文档提交） ｜ 线上：<https://hypixice.github.io/phi-play/play/>
 >
 > 这份文档面向「接手继续做」的人：说清现在是什么状态、改过哪些地方、怎么复现验证、还有哪些坑。
 > 项目背景、目录结构、许可说明另见 [README.md](README.md)，本文不重复。
@@ -15,7 +15,7 @@
 
 - 核心页：`/`（`engine/dist`）
 - UI 版：`/play/`（`ui/dist`）——玩家实际用的入口
-- 构建产物 `deploy/`：11.41 MB / 35 个文件；UI 主包 `index-DmHtFHy_.js` 171,213 B、`index-BWgSY3hH.css` 43,313 B；核心 `script-1.5.9.2.js` 688,794 B。
+- 构建产物 `deploy/`：13.71 MB / 38 个文件；UI 主包 `index-CKLEomzx.js` 209,062 B、`index-CVRZdED_.css` 51,240 B；核心 `script-1.5.9.2.js` 689,660 B。
 
 ---
 
@@ -23,7 +23,13 @@
 
 | 提交 | 内容 |
 | --- | --- |
-| `457a80a` | 本轮：打击测试区落键自动打击、自定义材质包、成绩口径修复、暂停键改用核心 HUD |
+| `0402e52` | 扫描线换成 WebGL 着色器（TriGridBase + u_time）、暂停恢复 3-2-1 倒计时、章节管理改自定义弹窗、加载过渡重建 |
+| `88cd51d` | 扫描线球面三角格、设置页斜边长短互斥修正、账号卡右缘对齐斜边 |
+| `f82515b` | 课题模式与扫描线背景、标题曲 8s 入场与闪屏、设置页布局修正、自定义材质包移入游玩页 |
+| `10579b0` | 交接文档补充 2026-12-05 暂停/加载/选曲页/开发者模式一轮 |
+| `8befa68` | 暂停面板接入核心、选曲页阴影与不透明度、加载过渡与粒子参数、开发者模式与 UI 细节 |
+| `2c1f260` | 更名 biligros，重做演奏层加载过渡、延迟校准与评级口径 |
+| `457a80a` | 打击测试区落键自动打击、自定义材质包、成绩口径修复、暂停键改用核心 HUD |
 | `6a3adca` | 协议持久化、Phigros 字体、资源缓存、循环预览音频、常驻延迟校准、暂停面板与 UI 细节 |
 | `cbe8e77` | 演奏层透传按键缩放与背景变暗，核心舞台随窗口铺满 |
 | `e95c128` | 演奏层 iframe 接入核心（embedded 舞台铺满）、单设置项容错 |
@@ -282,3 +288,44 @@ canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: r.lef
 ### 验收
 本地与线上同 bundle（`index-DQ8LOVKs.js` / `index-qMTIRbxk.css`），`npm test` 35 pass。
 校准试听：`calibration.ogg` 实测 2.003s、强拍在 0.00/0.50/1.00/1.85s，第三拍常量 1.000s 与音频一致。
+
+
+## 2026-12-05 第二轮：扫描线 WebGL、暂停倒计时、章节管理弹窗（提交 `0402e52`）
+
+### 扫描线（课题模式背景）
+- 从 canvas2D 程序化复刻改为**离屏 WebGL**：`initTriGridGL()` 建 program + 全屏 quad + 纹理，
+  素材 `ui/public/img/TriGridBase.png`（96,274 B），uniform 为 `u_tex / u_time / u_res`，
+  纹理走 `REPEAT` + mipmap，离屏分辨率上限 1440px，`stepScanlines()` 只做 blit。
+- 开关：`localStorage['biligros-challenge']`（设置 → 其他 → 解锁课题模式），开启后
+  `body.challenge-mode` + `#bg-particles.is-scan`，标题字发光与扫描线叠层才生效。
+- **注意授权**：`TriGridBase.png` 来自 <https://qaqfei.github.io/phisler/> 的 trigrid 预览素材，
+  如果要对外正式分发，建议自己重画一张同风格底图替换（形状是球面径向透视的三角格）。
+
+### 暂停 / 恢复
+- 恢复不再是直接续播，而是 **3-2-1 倒计时**（`.phiplay-countdown` / `__num`，见 `ui/src/play-host.ts`）。
+- 暂停态画面用 `filter` 过渡代替整块色块：`.phiplay-player-overlay.is-paused` 模糊 14px + 亮度 0.45，
+  `.is-resuming` 期间先清晰 0.56 再平滑回正常（`ui/src/app.css`）。
+
+### 加载过渡
+- overlay 先挂 `is-wiping`，等 `#cl-curtain` 约 820ms 擦满屏幕后切 `is-cover-ready` 承接背景，
+  避免加载动画退出时闪黑；`exitLoading()` / `revealLiveCanvas()` 由 `playRequested` /
+  `loadingExited` / `minimumLoadingDone` 三个状态位驱动。
+
+### 章节与谱面管理
+- `ui/src/menu.ts` 里所有 `window.prompt` / `window.confirm` 换成项目自绘的异步
+  `promptText()` / `phiConfirm()`（可 await，返回值语义不变），因为原生弹窗在 iframe / 移动端表现不一致。
+
+### 背景模糊
+- `engine/src/utils/ImageTools.ts` `imgBlur()`：降采样 720 → **540**，模糊半径
+  `max(8, min(w,h)*0.05)` → `max(22, min(w,h)*0.14)`，让演奏背景与 UI 侧的预模糊观感一致。
+
+### 曲绘清晰度
+- `ui/src/chart-import.ts` `makeCover()`：`max` 512 → **1024**、quality 0.86 → 0.92；
+  新增 `regenerateCover(file: Blob)` + `StoredChart.coverW` 标记，`upgradeLegacyCovers()` 在
+  `refreshAll()` 建 UI 之前 await 完成，老谱面会自动重抽一次高清曲绘。
+
+### 验收
+- `npm run build` 通过；`npm test` **35 pass / 0 fail**。
+- 线上与本地同 bundle：`https://hypixice.github.io/phi-play/play/index.html` 引用
+  `assets/index-CKLEomzx.js` + `assets/index-CVRZdED_.css`，与 `ui/dist/assets` 同名同尺寸。
+- 本轮仍未做真机听感验证（标题曲渐强 / 8s 入场 / 结算音乐不淡入），需要在浏览器里实际听。

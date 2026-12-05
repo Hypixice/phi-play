@@ -71,7 +71,7 @@ npm run serve:ui    # 完整 UI：  http://127.0.0.1:5189/index.html
 依赖关系：`engine` 通过 `node_modules/@sim-phi/extends`（junction）指向 `../chart-converter`，
 所以**改完转换器必须重建它**，否则 engine 里拿到的还是旧 `dist/index.js`。
 
-## 当前状态（2026-12-04）
+## 当前状态（2026-12-05）
 
 - ✅ 核心 / UI 已分离：`engine/` 是纯核心（可单独跑、可被任何宿主用 RPC 驱动），`ui/` 是设计稿 UI 框架（本地导入、IndexedDB 存档、rks、章节/选曲/结算/设置）
 - ✅ UI 套入 `ui-design/phigros_web_ui (5).html`：开屏 → 癫痫警告 → 标题 → 章节 → 选曲 → 结算 → 设置，评级图标换成 `美术资源/成绩/*.svg`，界面音效换成 `美术资源/音效/*`（WAV → OGG，16.9MB → 1.45MB）
@@ -79,8 +79,11 @@ npm run serve:ui    # 完整 UI：  http://127.0.0.1:5189/index.html
 - ✅ 本地持久化：谱面文件 + 封面 + 元数据存 IndexedDB，成绩按 `chartId + diff` 存最好记录，rks = 前 19 + 最高 1 / 20
 - ✅ 已上线 GitHub Pages：<https://hypixice.github.io/phi-play/>（`main` 推送即自动构建 + 契约测试 + 部署）
 - ✅ 引擎侧与 Scratch **零耦合**：`src` 全量 grep `Scratch.` / `runtime.` 0 命中；宿主通信仅在 `rpcBridge.ts`（`postMessage` 命名空间 `twphigros`）
-- ✅ 门户页（核心自带页）品牌化为 MDUI 2（Material Design 3）
+- ✅ 产品名 **biligros**（UI 品牌；仓库仍叫 `phi-play`），门户页品牌化为 MDUI 2（Material Design 3）
+- ✅ 课题模式：设置 → 其他 → 解锁后标题页换成 WebGL 扫描线背景（`ui/public/img/TriGridBase.png`）、标题曲 8s 入场 + 闪屏，标题曲进入循环（8s → 2:20）
+- ✅ 暂停恢复 3-2-1 倒计时、章节/谱面管理自绘弹窗、自定义材质包（设置 → 游玩）
 - ⏳ 待做：enchanted love 开场「圆点与直线之间的缝隙」、移动端适配、分享/谱面市场、把 UI 层也接进 CI
+- ⚠️ `ui/public/img/TriGridBase.png` 取自 <https://qaqfei.github.io/phisler/> 的 trigrid 预览素材，正式分发前建议自绘替换
 
 ## 上游与许可
 
