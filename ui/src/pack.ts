@@ -57,7 +57,8 @@ export async function resolvePack(): Promise<ResolvedPack> {
     cached = custom;
     return cached;
   }
-  const res = await fetch(DEFAULT_PACK_URL);
+  const resolvedUrl = typeof document !== 'undefined' ? new URL(DEFAULT_PACK_URL, document.baseURI).href : DEFAULT_PACK_URL;
+  const res = await fetch(resolvedUrl);
   if (!res.ok) throw new Error('读取默认材质包失败：HTTP ' + res.status);
   cached = { bytes: await res.arrayBuffer(), name: 'phi-default.pack', custom: false };
   return cached;

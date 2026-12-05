@@ -6,7 +6,7 @@ export default defineConfig({
   base: './',
   build: {
     outDir: 'dist',
-    target: 'es2022',
+    target: 'es2020',
     assetsInlineLimit: 0
   },
   server: {

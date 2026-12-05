@@ -96,6 +96,9 @@
         songList: [],
         chapterSongs: [],
         allSongs: [],
+        songViewMode: 'chapter',
+        challengePicks: [],
+        challengeStartCb: null,
         focusCb: null,
         lastFocusIdx: -1,
         songPos: 0,
@@ -201,6 +204,10 @@
           else localStorage.removeItem(CHALLENGE_KEY);
         } catch (_) { /* 隐私模式忽略 */ }
         document.body.classList.toggle('challenge-mode', on === true);
+        if (!on) {
+          clearTimeout(titleFlashTimer);
+          document.getElementById('title-flash')?.classList.remove('burst');
+        }
         applyBgStyle();
         syncChallengeUI();
       }
@@ -216,11 +223,20 @@
         return 'orb';
       }
 
-      /** 画布尺寸跟随窗口：散景光球与扫描线都用后备像素坐标，CSS 负责整体缩放 */
+      /** 画布尺寸跟随实际渲染宽高：防止移动端地址栏/旋转导致光球纵横比拉伸 */
+      let particleCssW = window.innerWidth;
+      let particleCssH = window.innerHeight;
+      let particleDpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+
       function resizeParticles() {
         const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-        const w = Math.max(320, Math.round(window.innerWidth * dpr));
-        const h = Math.max(240, Math.round(window.innerHeight * dpr));
+        const cw = Math.max(320, Math.round(particleCanvas.clientWidth || window.innerWidth));
+        const ch = Math.max(240, Math.round(particleCanvas.clientHeight || window.innerHeight));
+        const w = Math.round(cw * dpr);
+        const h = Math.round(ch * dpr);
+        particleCssW = cw;
+        particleCssH = ch;
+        particleDpr = dpr;
         if (particleCanvas.width !== w || particleCanvas.height !== h) {
           particleCanvas.width = w;
           particleCanvas.height = h;
@@ -229,6 +245,9 @@
             seedOrbs();
           }
         }
+      }
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', resizeParticles);
       }
 
       function applyBgStyle() {
@@ -302,16 +321,18 @@
       }
 
       function spawnOrb(tier, spread) {
-        const minDim = Math.min(window.innerWidth, window.innerHeight);
+        const cw = particleCssW || window.innerWidth;
+        const ch = particleCssH || window.innerHeight;
+        const minDim = Math.min(cw, ch);
         const radius = orbRadiusForTier(tier, minDim);
         let x;
         let y;
         if (spread === true) {
-          x = Math.random() * window.innerWidth;
-          y = Math.random() * window.innerHeight;
+          x = Math.random() * cw;
+          y = Math.random() * ch;
         } else {
-          x = Math.random() * window.innerWidth;
-          y = window.innerHeight + radius * 2;
+          x = Math.random() * cw;
+          y = ch + radius * 2;
         }
         orbs.push({
           tier,
@@ -339,9 +360,10 @@
       }
 
       function stepOrbs(dt) {
-        const W = particleCanvas.width;
-        const H = particleCanvas.height;
-        pCtx.clearRect(0, 0, W, H);
+        const dpr = particleDpr || 1;
+        pCtx.setTransform(1, 0, 0, 1, 0, 0);
+        pCtx.clearRect(0, 0, particleCanvas.width, particleCanvas.height);
+        pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         rareCooldown -= dt;
 
         if (orbs.length < ORB_TARGET) {
@@ -353,12 +375,11 @@
           if (Math.random() < 0.15 && !orbs.some(o => o.tier === 3)) spawnOrb(3, false);
         }
 
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
         for (let i = orbs.length - 1; i >= 0; i--) {
           const o = orbs[i];
           o.age += dt;
-          o.y += o.vy * dt * 60 * (1 / dpr);
-          o.x += (o.vx * 60 * dt + Math.sin(o.age * 0.8 + o.wobbleSeed) * o.wobbleAmp * 0.35) / dpr;
+          o.y += o.vy * dt * 60;
+          o.x += o.vx * 60 * dt + Math.sin(o.age * 0.8 + o.wobbleSeed) * o.wobbleAmp * 0.35;
           // 边缘淡入淡出
           const fadeIn = Math.min(1, o.age / 1.6);
           const fadeOut = Math.min(1, Math.max(0, (o.life - o.age) / 2.4));
@@ -372,6 +393,7 @@
           pCtx.drawImage(sprite, o.x - size / 2, o.y - size / 2, size, size);
         }
         pCtx.globalAlpha = 1;
+        pCtx.setTransform(1, 0, 0, 1, 0, 0);
       }
 
       /* ── 4.2 三角网格扫描线（WebGL 着色器，复刻 phispler trigrid_preview） ── */
@@ -382,14 +404,19 @@ varying vec2 v_uv;
 uniform sampler2D u_tex;
 uniform float u_time;
 uniform vec2 u_res;
+uniform float u_glowScale;
+uniform float u_isTitle;
 
 void main() {
   vec2 uv = v_uv;
   vec2 p = uv - 0.5;
   float r2 = dot(p, p);
 
-  // 内凹穹顶畸变（匹配 phispler trigrid：中段向中心微收，上下边缘向外张开）
-  vec2 d = p / (1.0 + 1.35 * r2);
+  // 轻度穹顶弧度：以纵向曲率为主、大幅收弱左右边缘的径向畸变，消除左右鱼眼感
+  vec2 d = vec2(
+    p.x / (1.0 + 0.42 * p.y * p.y + 0.10 * p.x * p.x),
+    p.y / (1.0 + 0.20 * p.x * p.x + 0.14 * p.y * p.y)
+  );
 
   // 对应 trigrid_preview 默认 tex_size = (0.2, 0.25)
   vec2 texSize = vec2(0.2, 0.25);
@@ -400,41 +427,50 @@ void main() {
   float gridGlow = mask.g;
   float gridFace = mask.b;
 
-  // 扫描波自上而下平滑扫过（顶部 y=0，底部 y=1），两端留足衰减余量，确保彻底淡出后再回到顶部
-  float yTop = 1.0 - uv.y;
-  float cycle = fract(u_time * 0.105);
-  float scanPos = -0.68 + cycle * 2.75;
-  float dist = yTop - scanPos;
-  // 扫光主包络：上方柔和拖尾，下方利落衰减（与 p4 一致）
-  float wave = exp(-pow(max(dist, 0.0) / 0.24, 2.0)) * exp(-pow(min(dist, 0.0) / 0.40, 2.0));
-  // 水平方向略微向中上聚焦一点，让中心交点更有星芒层次
-  float focus = 0.72 + 0.38 * exp(-dot(p * vec2(1.15, 1.0), p * vec2(1.15, 1.0)) * 2.2);
-  float glowEnv = clamp(wave * focus, 0.0, 1.2);
+  // 扫描波自下而上平滑扫过（WebGL 中 uv.y=0 为底部，uv.y=1 为顶部）
+  float yBot = uv.y;
+  float cycle = fract(u_time * 0.145);
+  float scanPos = -0.58 + cycle * 2.38;
+  float dist = yBot - scanPos;
+  // 向上推进的前沿较利落，下方拖尾柔和衰减
+  float wave = exp(-pow(max(dist, 0.0) / 0.22, 2.0)) * exp(-pow(min(dist, 0.0) / 0.38, 2.0));
+  float focus = 0.76 + 0.34 * exp(-dot(p * vec2(1.1, 1.0), p * vec2(1.1, 1.0)) * 2.0);
+  float glowEnv = clamp(wave * focus, 0.0, 1.25);
 
-  // trigrid_preview 默认配色与亮度参数（整体透明度适当收柔）
-  vec4 baseColor = vec4(0.018, 0.018, 0.018, 0.26);
-  vec3 faceColor = vec3(0.702, 0.9449554, 1.0);
+  // 屏幕内扫光存在度：无扫光时为 0，即将进入或经过屏幕时平滑升至 1
+  float screenLight = smoothstep(-0.46, 0.24, scanPos) * (1.0 - smoothstep(0.84, 1.48, scanPos));
+
+  // 课题模式「点击屏幕开始」页扫光更亮，且无扫光时背景压暗、扫光来临时背景变亮；其余页面保持现状
+  float scanGlow = glowEnv * u_glowScale;
+
+  // trigrid_preview 配色：标题页保持青蓝扫光，其余页面改为克制的偏白微青冷光
+  float baseAlpha = u_isTitle > 0.5 ? mix(0.42, 0.0, screenLight) : 0.22;
+  vec3 faceColor = u_isTitle > 0.5 ? vec3(0.702, 0.9449554, 1.0) : vec3(0.84, 0.96, 1.0);
   vec3 gridColor = vec3(1.0, 1.0, 1.0);
-  vec3 glowColor = vec3(0.383, 0.8843222, 1.0);
+  vec3 glowColor = u_isTitle > 0.5 ? vec3(0.383, 0.8843222, 1.0) : vec3(0.72, 0.92, 1.0);
 
-  // 暗区仍保留清晰的网格轮廓，扫光经过时网格/辉光/三角面同步点亮
-  float lineIntensity = (0.24 + 0.76 * glowEnv) * 0.64 * gridLine;
-  float glowIntensity = glowEnv * 0.82 * gridGlow;
-  float faceIntensity = glowEnv * 0.12 * gridFace;
-  // 网格交点（R 与 G 同时高亮处）自然抬升一点冷白高光
-  float nodeBloom = pow(gridLine * gridGlow, 1.12) * glowEnv * 0.68;
+  float titleBoost = u_isTitle > 0.5 ? 1.12 : 0.78;
+  float baseLine = u_isTitle > 0.5 ? 0.20 : 0.085;
+  float lineIntensity = (baseLine + 0.78 * scanGlow * titleBoost) * (u_isTitle > 0.5 ? 0.54 : 0.46) * gridLine;
+  float glowIntensity = scanGlow * (u_isTitle > 0.5 ? 0.88 : 0.44) * gridGlow;
+  float faceIntensity = scanGlow * (u_isTitle > 0.5 ? 0.12 : 0.05) * gridFace;
+  float nodeBloom = pow(gridLine * gridGlow, 1.08) * scanGlow * (u_isTitle > 0.5 ? 0.68 : 0.36);
 
   vec3 addCol =
     faceColor * faceIntensity +
     glowColor * glowIntensity +
     gridColor * (lineIntensity + nodeBloom);
 
-  // 轻微暗底压住背景高光，保证文字清晰且背景模糊曲绘自然透出
+  // 按标准 straight-alpha 合成（premultipliedAlpha: false）：
+  // 先在预乘空间累加暗幕与网格/扫光颜色，再除以 outAlpha 还原纯白/纯青本色，
+  // 避免背景变亮（baseAlpha → 0）时非发光区线条因未反预乘而发灰变暗。
   float addLum = max(addCol.r, max(addCol.g, addCol.b));
-  float outAlpha = clamp(baseColor.a * (1.0 - 0.35 * glowEnv) + addLum * 0.78, 0.0, 0.92);
-  vec3 outCol = baseColor.rgb * baseColor.a + addCol;
+  float lightAlpha = clamp(addLum * (u_isTitle > 0.5 ? 0.85 : 0.78), 0.0, 1.0);
+  float outAlpha = clamp(baseAlpha + lightAlpha * (1.0 - baseAlpha), 0.0, 0.96);
+  vec3 premulCol = vec3(0.014, 0.016, 0.022) * baseAlpha + addCol;
+  vec3 outCol = outAlpha > 0.001 ? clamp(premulCol / outAlpha, 0.0, 1.0) : vec3(0.0);
 
-  gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), outAlpha);
+  gl_FragColor = vec4(outCol, outAlpha);
 }
 `;
 
@@ -507,7 +543,9 @@ void main() {
           tex,
           uTex: gl.getUniformLocation(prog, 'u_tex'),
           uTime: gl.getUniformLocation(prog, 'u_time'),
-          uRes: gl.getUniformLocation(prog, 'u_res')
+          uRes: gl.getUniformLocation(prog, 'u_res'),
+          uGlowScale: gl.getUniformLocation(prog, 'u_glowScale'),
+          uIsTitle: gl.getUniformLocation(prog, 'u_isTitle')
         };
 
         const img = new Image();
@@ -560,8 +598,12 @@ void main() {
         gl.uniform1i(st.uTex, 0);
         gl.uniform1f(st.uTime, scanTime);
         gl.uniform2f(st.uRes, gw, gh);
+        const onTitle = state.view === 'title';
+        gl.uniform1f(st.uGlowScale, onTitle ? 1.0 : 0.42);
+        gl.uniform1f(st.uIsTitle, onTitle ? 1.0 : 0.0);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, W, H);
         ctx.drawImage(st.cv, 0, 0, W, H);
       }
@@ -569,6 +611,9 @@ void main() {
 
       function stepParticles(dt) {
         if (!particleCanvas.classList.contains('visible')) return;
+        const cw = Math.max(320, Math.round(particleCanvas.clientWidth || window.innerWidth));
+        const ch = Math.max(240, Math.round(particleCanvas.clientHeight || window.innerHeight));
+        if (cw !== particleCssW || ch !== particleCssH) resizeParticles();
         if (state.bgStyle === 'scan') stepScanlines(dt);
         else stepOrbs(dt);
       }
@@ -603,13 +648,18 @@ void main() {
       let titleFlashTimer = null;
       function triggerTitleFlash() {
         const flash = document.getElementById('title-flash');
-        if (flash == null) return;
         clearTimeout(titleFlashTimer);
-        flash.classList.remove('burst');
-        // 强制回流，保证连续两次点击也能重放动画
-        void flash.offsetWidth;
-        flash.classList.add('burst');
-        titleFlashTimer = window.setTimeout(() => flash.classList.remove('burst'), 1800);
+        document.body.classList.remove('challenge-reveal');
+        if (flash != null) flash.classList.remove('burst');
+        if (!challengeUnlocked()) return;
+        // 强制回流，保证连续触发也能重放镜头对焦 + 过曝淡化动画
+        void document.body.offsetWidth;
+        document.body.classList.add('challenge-reveal');
+        if (flash != null) flash.classList.add('burst');
+        titleFlashTimer = window.setTimeout(() => {
+          document.body.classList.remove('challenge-reveal');
+          if (flash != null) flash.classList.remove('burst');
+        }, 1600);
       }
 
       function startBootSequence() {
@@ -658,18 +708,19 @@ void main() {
           // 课题模式提前跳过：音乐不足 8s 就补到 8s，接着按 8s → 结尾循环
           try { if (typeof state.bootMusicCb === 'function') state.bootMusicCb('jump'); } catch (_) {}
         }
-        // 闪白效果仅在课题模式下触发，普通模式不闪白
-        if (isChallenge) triggerTitleFlash();
+        // 仅在课题模式揭示标题页的瞬间触发模糊+变亮闪光（不再提前在黑屏时抢跑）
         state.bootTimers.push(setTimeout(() => {
+          document.body.classList.add('is-title-view');
           bootMask.classList.add('revealed');
           particleCanvas.classList.add('visible');
           titleEl.classList.add('active');
           syncChallengeUI();
+          if (isChallenge) triggerTitleFlash();
           try { if (typeof state.viewCb === 'function') state.viewCb('title', true); } catch (_) {}
           setTimeout(() => {
             if (state.view === 'title' && !agreementAccepted()) agreeOverlay.classList.add('open');
           }, isChallenge ? 520 : 260);
-        }, isChallenge ? (early === true ? 40 : 90) : (early === true ? 60 : 280)));
+        }, early === true ? 60 : 320));
       }
 
       function enterChapterWithBlackFade() {
@@ -767,6 +818,11 @@ void main() {
             cv.height = h;
             const g = cv.getContext('2d');
             if (g == null) return url;
+            const supportsCanvasFilter = 'filter' in g && typeof g.filter === 'string';
+            if (!supportsCanvasFilter) {
+              document.body.classList.add('no-canvas-blur');
+              return url;
+            }
             g.filter = 'blur(14px)';
             // 边缘多画一圈，避免模糊把四周吃成透明
             g.drawImage(img, -24, -24, w + 48, h + 48);
@@ -907,6 +963,7 @@ void main() {
 
       function switchView(name) {
         state.view = name;
+        document.body.classList.toggle('is-title-view', name === 'title');
         // 第二个参数 settled = false 表示「DOM 已切，但 #scene-loading 黑幕还没揭开」：
         // 宿主据此只做「停掉旧声音」，不该在这种情况下起新的音频（校准器曾经就是这么抢跑的）
         if (!state.isSceneLoading) {
@@ -919,7 +976,7 @@ void main() {
           document.getElementById(id).classList.toggle('active', id === 'view-' + name);
         });
         userCard.classList.toggle('visible', name === 'song' || name === 'result');
-        particleCanvas.classList.toggle('visible', name !== 'play' && name !== 'warning' && name !== 'studio' && name !== 'settings');
+        particleCanvas.classList.toggle('visible', name !== 'play' && name !== 'warning' && name !== 'studio' && name !== 'settings' && name !== 'result');
 
         if (name === 'chapter') {
           if (CHAPTERS[state.chapExpanded]) setBgStatic(CHAPTERS[state.chapExpanded].cover);
@@ -945,9 +1002,26 @@ void main() {
       function buildChapterCards() {
         chapTrack.innerHTML = '';
         CHAPTERS.forEach((ch, idx) => {
+          const isHub = ch.id === '__hub';
           const card = document.createElement('div');
-          card.className = 'chapter-card' + (idx === state.chapExpanded ? ' expanded' : '');
+          card.className = 'chapter-card' + (isHub ? ' chapter-card--hub' : '') + (idx === state.chapExpanded ? ' expanded' : '');
           const cachedBlur = blurResolved.get(ch.cover) || ch.cover;
+          const actionHtml = isHub
+            ? `
+                <div class="ch-hub-actions">
+                  <button class="ch-hub-btn ch-hub-btn--challenge" type="button"><span>课题模式</span></button>
+                  <div class="ch-hub-row">
+                    <button class="ch-hub-btn ch-hub-btn--all" type="button"><span>全部歌曲</span></button>
+                    <button class="ch-hub-btn ch-hub-btn--market" type="button"><span>谱面市场</span></button>
+                  </div>
+                </div>
+              `
+            : `
+                <button class="ch-play-btn" type="button">
+                  <svg viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"/></svg>
+                  <span>PLAY</span>
+                </button>
+              `;
           card.innerHTML = `
             <div class="chapter-cover-inner">
               <img class="ch-cover-sharp" src="${ch.cover}" alt="${ch.title}"/>
@@ -964,10 +1038,7 @@ void main() {
                   <div class="ch-stat"><span class="ch-stat-val">${ch.stats.fc}</span><span class="ch-stat-lbl">Full Combo</span></div>
                   <div class="ch-stat"><span class="ch-stat-val">${ch.stats.phi}</span><span class="ch-stat-lbl">Phi</span></div>
                 </div>
-                <button class="ch-play-btn" type="button">
-                  <svg viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"/></svg>
-                  <span>PLAY</span>
-                </button>
+                ${actionHtml}
               </div>
             </div>
           `;
@@ -979,14 +1050,45 @@ void main() {
             });
           }
 
-          const playBtn = card.querySelector('.ch-play-btn');
-          playBtn.addEventListener('pointerdown', e => e.stopPropagation());
-          playBtn.addEventListener('click', e => {
-            e.stopPropagation();
-            emitSfx('ui-expand');
-            rebuildChapterSongList(true);
-            runSceneLoading(() => switchView('song'));
-          });
+          if (isHub) {
+            card.querySelectorAll('.ch-hub-btn').forEach(btn => {
+              btn.addEventListener('pointerdown', e => e.stopPropagation());
+            });
+            card.querySelector('.ch-hub-btn--challenge')?.addEventListener('click', e => {
+              e.stopPropagation();
+              emitSfx('ui-expand');
+              state.songViewMode = 'challenge';
+              state.challengePicks = [];
+              rebuildChapterSongList(true);
+              runSceneLoading(() => switchView('song'));
+            });
+            card.querySelector('.ch-hub-btn--all')?.addEventListener('click', e => {
+              e.stopPropagation();
+              emitSfx('ui-expand');
+              state.songViewMode = 'all';
+              rebuildChapterSongList(true);
+              runSceneLoading(() => switchView('song'));
+            });
+            card.querySelector('.ch-hub-btn--market')?.addEventListener('click', e => {
+              e.stopPropagation();
+              emitSfx('ui-expand');
+              if (typeof window.__phiOpenMarket === 'function') {
+                window.__phiOpenMarket();
+              } else {
+                showToast('谱面市场模块尚未初始化');
+              }
+            });
+          } else {
+            const playBtn = card.querySelector('.ch-play-btn');
+            playBtn.addEventListener('pointerdown', e => e.stopPropagation());
+            playBtn.addEventListener('click', e => {
+              e.stopPropagation();
+              emitSfx('ui-expand');
+              state.songViewMode = 'chapter';
+              rebuildChapterSongList(true);
+              runSceneLoading(() => switchView('song'));
+            });
+          }
 
           card.addEventListener('click', () => {
             if (state.chapDragMoved) return;
@@ -1032,7 +1134,7 @@ void main() {
 
       let chapLastX = 0, chapDownX = 0;
       chapStage.addEventListener('pointerdown', e => {
-        if (e.target.closest('.ch-play-btn')) return;
+        if (e.target.closest('.ch-play-btn, .ch-hub-btn')) return;
         state.chapDragging = true;
         state.chapDragMoved = false;
         state.chapVelX = 0;
@@ -1094,8 +1196,11 @@ void main() {
       function rebuildChapterSongList(resetPos = false) {
         const chap = CHAPTERS[state.chapExpanded];
         const chapId = chap ? chap.id : 'local';
+        const showAll = state.songViewMode === 'all' || state.songViewMode === 'challenge' || chapId === '__hub';
         if (state.allSongs.length > 0) {
-          const matched = state.allSongs.filter(s => s.id !== '__empty' && (s.chapterId || 'local') === chapId);
+          const matched = showAll
+            ? state.allSongs.filter(s => s.id !== '__empty')
+            : state.allSongs.filter(s => s.id !== '__empty' && (s.chapterId || 'local') === chapId);
           state.chapterSongs = matched.length > 0 ? matched : [EMPTY_SONG];
         } else {
           state.chapterSongs = [EMPTY_SONG];
@@ -1114,7 +1219,82 @@ void main() {
           state.curSongIdx = Math.max(0, Math.min(maxIdx, state.curSongIdx));
         }
         buildSongRows();
+        syncChallengePickUI();
       }
+
+      function syncChallengePickUI() {
+        const songView = document.getElementById('view-song');
+        const isPick = state.songViewMode === 'challenge';
+        if (songView) songView.classList.toggle('challenge-pick', isPick);
+        const startBtn = document.getElementById('btn-start-play');
+        if (startBtn) startBtn.classList.toggle('is-disabled', isPick && state.challengePicks.length < 3);
+        if (!isPick) return;
+
+        // 更新 1st / 2nd / 3rd 槽位
+        const labels = ['1st', '2nd', '3rd'];
+        document.querySelectorAll('#ch-pick-tray .ch-pick-slot').forEach((slotEl, i) => {
+          const item = state.challengePicks[i];
+          if (!item) {
+            slotEl.innerHTML = `<span class="ch-pick-slot-lbl">${labels[i]}</span>`;
+          } else {
+            slotEl.innerHTML = `
+              <img src="${item.song.cover}" alt="${item.song.title}"/>
+              <span class="ch-pick-slot-lv tabular"><span>${item.level}</span></span>
+            `;
+          }
+        });
+
+        // 更新当前聚焦歌曲的难度切换条
+        const diffsEl = document.getElementById('ch-pick-diffs');
+        if (!diffsEl) return;
+        const song = state.songList[state.curSongIdx] || EMPTY_SONG;
+        const cur = getDiffObj(song);
+        const keys = Object.keys(song.diffs || {});
+        diffsEl.innerHTML = keys.map(k => {
+          const lv = song.diffs[k]?.level ?? '?';
+          const active = k === cur.key ? ' active' : '';
+          return `<button type="button" class="ch-pick-diff-btn${active}" data-diff="${k}"><strong class="tabular">${lv}</strong><small>${k}</small></button>`;
+        }).join('');
+        diffsEl.querySelectorAll('.ch-pick-diff-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const k = btn.dataset.diff;
+            if (!k || k === state.curDiffKey) return;
+            state.curDiffKey = k;
+            emitSfx('ui-switch');
+            buildSongRows();
+            renderSongListFrame(true);
+            syncChallengePickUI();
+          });
+        });
+      }
+
+      document.getElementById('btn-ch-select')?.addEventListener('click', () => {
+        if (state.songViewMode !== 'challenge') return;
+        const song = state.songList[state.curSongIdx];
+        if (!song || song.id === '__empty') {
+          showToast('没有可选择的谱面');
+          return;
+        }
+        if (state.challengePicks.length >= 3) {
+          showToast('已选满 3 首，点击右下角开始或按 UNDO 撤销');
+          return;
+        }
+        if (state.challengePicks.some(p => p.song.id === song.id)) {
+          showToast('课题模式不能重复选择同一首曲目');
+          return;
+        }
+        const d = getDiffObj(song);
+        state.challengePicks.push({ song, diffKey: d.key, level: d.level });
+        emitSfx('ui-expand');
+        syncChallengePickUI();
+      });
+
+      document.getElementById('btn-ch-undo')?.addEventListener('click', () => {
+        if (state.challengePicks.length === 0) return;
+        state.challengePicks.pop();
+        emitSfx('ui-click');
+        syncChallengePickUI();
+      });
 
       function buildSongRows() {
         listTop.innerHTML = ''; listBot.innerHTML = '';
@@ -1166,6 +1346,7 @@ void main() {
         if (playSwitchSfx && changed && state.view === 'song' && !state.isSceneLoading) {
           emitSfx('ui-switch');
         }
+        if (state.songViewMode === 'challenge') syncChallengePickUI();
       }
 
       function offsetToCenterY(delta, focusY, H) {
@@ -1215,9 +1396,13 @@ void main() {
         const splitPct = (1 - frac) * 100;
         coverA.style.clipPath = `inset(0 0 ${(frac * 100).toFixed(2)}% 0)`;
         coverB.style.clipPath = `inset(${splitPct.toFixed(2)}% 0 0 0)`;
-        // 加大右侧曲绘移动视差幅度 (64px)
-        coverImgA.style.transform = `skewX(14deg) translateY(${(-frac * 64).toFixed(1)}px)`;
-        coverImgB.style.transform = `skewX(14deg) translateY(${((1 - frac) * 64).toFixed(1)}px)`;
+        // 曲绘视差沿 -14° 斜边方向移动：向上离开时向右偏移（dx = -dy * tan14）
+        const dyA = -frac * 64;
+        const dxA = -dyA * tan14;
+        const dyB = (1 - frac) * 64;
+        const dxB = -dyB * tan14;
+        coverImgA.style.transform = `skewX(14deg) translate(${dxA.toFixed(1)}px, ${dyA.toFixed(1)}px)`;
+        coverImgB.style.transform = `skewX(14deg) translate(${dxB.toFixed(1)}px, ${dyB.toFixed(1)}px)`;
 
         setBgFeatheredWipe(sA.cover, sB.cover, frac);
       }
@@ -1267,9 +1452,27 @@ void main() {
       /* ========================================================================
          11. LOADING B: 谱面加载过渡
          ======================================================================== */
-      function startChartLoading() {
+      function startChartLoading(overrideSong, overrideDiffKey, stageLabel) {
         if (state.chartLoadingActive) return;
-        const song = state.songList[state.curSongIdx];
+        // 避免直接作为 DOM onclick 处理器时把 MouseEvent/PointerEvent 误当成 overrideSong
+        const hasOverride = overrideSong != null && typeof overrideSong === 'object' && typeof overrideSong.id === 'string';
+        const isChallengePick = !hasOverride && state.songViewMode === 'challenge';
+        if (isChallengePick) {
+          if (state.challengePicks.length < 3) {
+            emitSfx('ui-click');
+            showToast(`请先选择 3 首不同谱面（当前 ${state.challengePicks.length}/3）`);
+            return;
+          }
+          const picks = state.challengePicks.slice(0, 3);
+          const first = picks[0];
+          startChartLoading(first.song, first.diffKey, '课题模式 1 / 3');
+          if (typeof state.challengeStartCb === 'function') {
+            state.challengeStartCb(picks, { ...state.settings });
+          }
+          return;
+        }
+
+        const song = hasOverride ? overrideSong : state.songList[state.curSongIdx];
         if (!song || song.id === '__empty') {
           emitSfx('ui-click');
           showToast('当前章节还没有谱面，请先点击章节页左上角导入谱面');
@@ -1279,8 +1482,10 @@ void main() {
         clearTimeout(state.chartExitTimer);
         emitSfx('ui-start');
 
-        const d = getDiffObj(song);
-        if (state.playCb) state.playCb(song, d, { ...state.mods }, { ...state.settings });
+        const d = hasOverride && overrideDiffKey && song.diffs?.[overrideDiffKey]
+          ? { key: overrideDiffKey, ...song.diffs[overrideDiffKey] }
+          : getDiffObj(song);
+        if (!hasOverride && state.playCb) state.playCb(song, d, { ...state.mods }, { ...state.settings });
 
         const hlRect = document.getElementById('song-highlight-fixed').getBoundingClientRect();
         const cvRect = document.getElementById('song-cover-frame').getBoundingClientRect();
@@ -1299,11 +1504,11 @@ void main() {
         cl.classList.remove('to-play');
         group.style.transition = 'none';
         group.style.transform = 'translateX(0)';
+        curtain.classList.remove('wiping');
         curtain.style.transition = 'none';
         curtain.style.opacity = '1';
-        curtain.style.clipPath = 'inset(0 100% 0 0)';
+        curtain.style.clipPath = 'polygon(0% 0%, 0% 0%, -18% 100%, -18% 100%)';
         applyPreblurredBg(curtain, song.cover);
-        void curtain.offsetWidth;
 
         keptHl.style.left = hlRect.left + 'px';
         keptHl.style.top = hlRect.top + 'px';
@@ -1339,18 +1544,30 @@ void main() {
         cIllus.classList.remove('show');
         tipEl.classList.remove('show');
         loadBox.classList.remove('show');
-        tipEl.textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+        tipEl.textContent = stageLabel ? `${stageLabel} · ${TIPS[Math.floor(Math.random() * TIPS.length)]}` : TIPS[Math.floor(Math.random() * TIPS.length)];
 
         cl.classList.add('active');
+        void curtain.offsetWidth;
         startLoadingWipe(document.getElementById('cl-full'));
 
         requestAnimationFrame(() => {
-          curtain.style.transition = 'clip-path 800ms var(--ease-in-out-cubic)';
-          curtain.style.clipPath = 'inset(0 0 0 0)';
+          curtain.classList.add('wiping');
+          curtain.style.transition = 'clip-path 820ms var(--ease-in-out-cubic)';
+          curtain.style.clipPath = 'polygon(0% 0%, 118% 0%, 100% 100%, 0% 100%)';
         });
 
-        setTimeout(() => { cChart.classList.add('show'); tipEl.classList.add('show'); loadBox.classList.add('show'); }, 850);
-        setTimeout(() => { cIllus.classList.add('show'); }, 1350);
+        clearTimeout(state.creditTimer1);
+        clearTimeout(state.creditTimer2);
+        void cChart.offsetWidth;
+        // 串联定时：谱面作者缓慢淡入，间隔 150ms 后曲绘作者接力缓慢淡入
+        state.creditTimer1 = setTimeout(() => {
+          tipEl.classList.add('show');
+          loadBox.classList.add('show');
+          cChart.classList.add('show');
+          state.creditTimer2 = setTimeout(() => {
+            cIllus.classList.add('show');
+          }, 150);
+        }, 680);
 
         if (!window.__phiUseEngine) {
           state.chartExitTimer = setTimeout(() => finishChartLoading(), 2800);
@@ -1488,10 +1705,10 @@ void main() {
       const tabSliderEl = document.getElementById('set-tab-slider');
 
       function syncTabSliderPosition(idx) {
-        // 只剩 游玩 / 账号与统计 / 其他 三个 tab；只有「游玩」是长斜边（延伸到谱面左侧）
         const isWide = idx !== 0;
         const barWidthVw = isWide ? 76 : 39;
-        const singleTabWidthVw = barWidthVw / 3;
+        const tabCount = Math.max(1, document.querySelectorAll('.set-tab').length);
+        const singleTabWidthVw = barWidthVw / tabCount;
         tabSliderEl.style.width = singleTabWidthVw + 'vw';
         tabSliderEl.style.transform = `translateX(${(idx * 100).toFixed(2)}%)`;
       }
@@ -1574,24 +1791,60 @@ void main() {
       document.getElementById('btn-offset-inc').onclick = () => updateSettingSlider('offset', state.settings.offset + 5);
 
       document.querySelectorAll('.set-track').forEach(track => {
-        const applyPointer = e => {
+        // 扩大触屏上下点击热区（不改变视觉高度，手指在滑条上下 16px 内都能轻松拖住）
+        let hit = track.querySelector('.set-track-hit');
+        if (!hit) {
+          hit = document.createElement('div');
+          hit.className = 'set-track-hit';
+          track.appendChild(hit);
+        }
+        const applyClientX = clientX => {
           const rect = track.getBoundingClientRect();
-          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          if (rect.width <= 0) return;
+          const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
           const min = parseFloat(track.dataset.min);
           const max = parseFloat(track.dataset.max);
           updateSettingSlider(track.dataset.slider, min + ratio * (max - min));
         };
-        track.addEventListener('pointerdown', e => {
-          track.setPointerCapture(e.pointerId);
-          applyPointer(e);
-          const onMove = ev => applyPointer(ev);
-          const onUp = () => {
-            track.removeEventListener('pointermove', onMove);
-            track.removeEventListener('pointerup', onUp);
+        let activePointerId = null;
+        const onPointerDown = e => {
+          if (e.button != null && e.button !== 0 && e.pointerType === 'mouse') return;
+          e.preventDefault();
+          e.stopPropagation();
+          activePointerId = e.pointerId;
+          try { track.setPointerCapture(e.pointerId); } catch (_) {}
+          applyClientX(e.clientX);
+          const onMove = ev => {
+            if (activePointerId != null && ev.pointerId !== activePointerId) return;
+            ev.preventDefault();
+            applyClientX(ev.clientX);
           };
-          track.addEventListener('pointermove', onMove);
-          track.addEventListener('pointerup', onUp);
-        });
+          const cleanup = ev => {
+            if (activePointerId != null && ev.pointerId !== activePointerId) return;
+            activePointerId = null;
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', cleanup);
+            window.removeEventListener('pointercancel', cleanup);
+            try { track.releasePointerCapture(ev.pointerId); } catch (_) {}
+          };
+          window.addEventListener('pointermove', onMove, { passive: false });
+          window.addEventListener('pointerup', cleanup);
+          window.addEventListener('pointercancel', cleanup);
+        };
+        track.addEventListener('pointerdown', onPointerDown, { passive: false });
+        // 防止 iOS Safari 触控滑动时触发页面弹性回弹或侧滑返回
+        track.addEventListener('touchstart', e => {
+          if (e.touches.length === 1) {
+            e.preventDefault();
+            applyClientX(e.touches[0].clientX);
+          }
+        }, { passive: false });
+        track.addEventListener('touchmove', e => {
+          if (e.touches.length === 1) {
+            e.preventDefault();
+            applyClientX(e.touches[0].clientX);
+          }
+        }, { passive: false });
         // 用 data-val 把滑块位置重新算一遍：HTML 里写死的 left:100% 会探出轨道
         const initial = parseFloat(track.dataset.val);
         if (Number.isFinite(initial)) updateSettingSlider(track.dataset.slider, initial, false);
@@ -1672,6 +1925,30 @@ void main() {
         };
       });
 
+      const NOISE_MOD_KEY = 'biligros-noise-mod';
+      function loadNoiseMod() {
+        const defaults = { enabled: true, mechanic: true, precise: false, noDistortion: false, lowPerf: false };
+        try {
+          const raw = localStorage.getItem(NOISE_MOD_KEY);
+          if (!raw) return defaults;
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            return {
+              enabled: parsed.enabled !== false,
+              mechanic: parsed.mechanic !== false,
+              precise: parsed.precise === true,
+              noDistortion: parsed.noDistortion === true,
+              lowPerf: parsed.lowPerf === true,
+            };
+          }
+        } catch (_) {}
+        return defaults;
+      }
+      state.noiseMod = loadNoiseMod();
+      function saveNoiseMod() {
+        try { localStorage.setItem(NOISE_MOD_KEY, JSON.stringify(state.noiseMod)); } catch (_) {}
+      }
+
       function syncModUI() {
         document.querySelectorAll('.mod-tab[data-mod]').forEach(btn => {
           btn.classList.toggle('active', !!state.mods[btn.dataset.mod]);
@@ -1679,6 +1956,13 @@ void main() {
         document.querySelectorAll('.set-mod-card[data-set-mod]').forEach(card => {
           const k = card.dataset.setMod;
           const active = !!state.mods[k];
+          card.classList.toggle('active', active);
+          const sw = card.querySelector('.set-switch');
+          if (sw) sw.classList.toggle('on', active);
+        });
+        document.querySelectorAll('.set-mod-card[data-noise-mod]').forEach(card => {
+          const k = card.dataset.noiseMod;
+          const active = !!state.noiseMod[k];
           card.classList.toggle('active', active);
           const sw = card.querySelector('.set-switch');
           if (sw) sw.classList.toggle('on', active);
@@ -1693,7 +1977,6 @@ void main() {
         };
       });
 
-      // 设置页的 MOD 面板已按需求删除，这里保留是为了老缓存/未来复用时不报错
       document.querySelectorAll('.set-mod-card[data-set-mod]').forEach(card => {
         card.onclick = () => {
           const k = card.dataset.setMod;
@@ -1702,13 +1985,23 @@ void main() {
         };
       });
 
+      document.querySelectorAll('.set-mod-card[data-noise-mod]').forEach(card => {
+        card.onclick = () => {
+          const k = card.dataset.noiseMod;
+          state.noiseMod[k] = !state.noiseMod[k];
+          saveNoiseMod();
+          syncModUI();
+        };
+      });
+      syncModUI();
+
       /* ========================================================================
          14. 其他常规事件绑定
          ======================================================================== */
       userCard.addEventListener('click', () => userCard.classList.toggle('collapsed'));
       document.getElementById('btn-back-chapter').onclick = () => runSceneLoading(() => switchView('chapter'));
-      document.getElementById('btn-start-play').onclick = startChartLoading;
-      document.getElementById('btn-res-restart').onclick = startChartLoading;
+      document.getElementById('btn-start-play').onclick = () => startChartLoading();
+      document.getElementById('btn-res-restart').onclick = () => startChartLoading();
       document.getElementById('btn-res-next').onclick = () => runSceneLoading(() => switchView('song'));
 
       document.getElementById('btn-pause').onclick = () => togglePause(true);
@@ -1866,7 +2159,18 @@ void main() {
             document.getElementById('up-rks').textContent = rks;
             document.getElementById('set-acc-rks').textContent = rks;
           }
-          if (challenge !== undefined) document.getElementById('up-challenge').textContent = challenge;
+          if (challenge !== undefined) {
+            const code = Math.max(0, Math.floor(Number(challenge) || 0));
+            const tier = Math.floor(code / 100);
+            const lv = code % 100;
+            const wrap = document.querySelector('.up-challenge-wrap');
+            const el = document.getElementById('up-challenge');
+            if (el) {
+              el.textContent = lv > 0 ? String(lv) : '';
+              el.className = tier > 0 ? `tier-${Math.min(5, tier)}` : '';
+            }
+            if (wrap) wrap.classList.toggle('has-badge', tier > 0 && lv > 0);
+          }
           if (avatar) {
             document.getElementById('up-avatar').src = avatar;
             document.getElementById('set-acc-avatar-img').src = avatar;
@@ -1913,6 +2217,14 @@ void main() {
         },
         onBootMusic: cb => { state.bootMusicCb = typeof cb === 'function' ? cb : null; },
         onPlayStart: cb => { state.playCb = cb; },
+        onChallengeStart: cb => { state.challengeStartCb = typeof cb === 'function' ? cb : null; },
+        startChallengeStage: (song, diffKey, label) => {
+          state.chartLoadingActive = false;
+          startChartLoading(song, diffKey, label);
+        },
+        returnToSongSelect: () => {
+          runSceneLoading(() => switchView('song'));
+        },
         onViewChange: cb => { state.viewCb = typeof cb === 'function' ? cb : null; },
         onLoading: cb => { state.loadingCb = typeof cb === 'function' ? cb : null; },
         onSettingsTab: cb => { state.settingsTabCb = typeof cb === 'function' ? cb : null; },

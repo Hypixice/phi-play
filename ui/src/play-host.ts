@@ -48,6 +48,14 @@ interface PlayOptions {
   devMode?: boolean;
   /** 开发者模式下的微调倍率（1 = 默认） */
   devParams?: { particleSize?: number; particleSpread?: number };
+  /** 噪域（Noise Area）Mod 配置（对齐 PhiraiAd） */
+  noiseConfig?: {
+    enabled?: boolean;
+    mechanic?: boolean;
+    precise?: boolean;
+    noDistortion?: boolean;
+    lowPerf?: boolean;
+  };
   chartOffset?: number;
   noteScale?: number;
   backgroundDim?: number;
@@ -364,7 +372,7 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
       }
     }
     if (options.resourcePack != null) {
-      const bytes = options.resourcePack;
+      const bytes = options.resourcePack.slice(0);
       await attempt('材质包应用', () => request('setResourcePack', { bytes }));
     } else if (options.resourcePackUrl != null) {
       await attempt('默认材质包应用', async () => {
@@ -379,6 +387,14 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
     if (Number.isFinite(options.backgroundDim)) await attempt('设置背景变暗', () => request('setBackgroundDim', { value: options.backgroundDim }));
     if (Number.isFinite(options.musicVolume)) await attempt('设置音乐音量', () => request('setMusicVolume', { value: options.musicVolume }));
     if (Number.isFinite(options.soundVolume)) await attempt('设置音效音量', () => request('setSoundVolume', { value: options.soundVolume }));
+    if (options.noiseConfig != null) {
+      const nc = options.noiseConfig;
+      await attempt('噪域开关', () => request('setParameter', { name: 'noise.enabled', value: nc.enabled === false ? 0 : 1 }));
+      await attempt('噪域拦截', () => request('setParameter', { name: 'noise.mechanic', value: nc.mechanic === false ? 0 : 1 }));
+      await attempt('噪域精准边缘', () => request('setParameter', { name: 'noise.precise', value: nc.precise === true ? 1 : 0 }));
+      await attempt('噪域关闭畸变', () => request('setParameter', { name: 'noise.noDistortion', value: nc.noDistortion === true ? 1 : 0 }));
+      await attempt('噪域低性能模式', () => request('setParameter', { name: 'noise.lowPerf', value: nc.lowPerf === true ? 1 : 0 }));
+    }
   };
 
   // 退出/重开由 UI 层的 #pause-overlay 按钮驱动：quit 走 handle.quit()，restart 走 startPlay()。

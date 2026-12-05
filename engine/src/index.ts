@@ -756,7 +756,11 @@ const renderParameters: Record<string, number> = {
   // 但着色器内部是按噪点逐像素算的：1600 宽下 720 只有 native 的 45%，黄色噪点会放大成
   // 肉眼可见的方糖（用户 m08496「噪域默认感觉分辨率过低」）。默认提到 native 的 ~2/3，
   // 由 NoiseBlocks 的自适应控制器在掉帧时自动降档，低配机不会卡死。
-  'noise.size': 1024,
+  'noise.size': 1440,
+  'noise.enabled': 1, // 1 = 启用噪域渲染与机制（对应 PhiraiAd enabled）
+  'noise.precise': 0, // 1 = 精准边缘，关闭位移撕裂（对应 PhiraiAd precise_edges）
+  'noise.noDistortion': 0, // 1 = 关闭噪域内背景畸变（对应 PhiraiAd remove_distortion）
+  'noise.lowPerf': 0, // 1 = 低性能模式：轻量 2D 半透明红块 + 边框（对应 PhiraiAd low_performance）
   'noise.mechanic': 1, // 1 = 启用噪域机制（区域内按下被吞 + 手指光环），0 = 只显示不拦截
   'debug.hud': 0 // 1 = 左上角显示调试信息（翻转/分辨率/噪域状态）
 };
@@ -776,6 +780,10 @@ const setRenderParameter = (name: string, value: number): void => {
     'lyric.size': [0.1, 3],
     'lyric.duration': [0.1, 30],
     'noise.size': [0, 1600],
+    'noise.enabled': [0, 1],
+    'noise.precise': [0, 1],
+    'noise.noDistortion': [0, 1],
+    'noise.lowPerf': [0, 1],
     'noise.mechanic': [0, 1],
     'debug.hud': [0, 1],
   'debug.holdWin': [0, 200]
@@ -2282,52 +2290,93 @@ function loopCanvas() {
   ctxfg.resetTransform();
   for (const callback of main.after.values()) callback();
   // 噪域：官方 block shader（Phira-Pro 原文 + 官方材质/贴图），HUD 之前绘制
-  {
+  if (renderParameters['noise.enabled'] >= 0.5) {
     const noiseBudget = renderParameters['noise.size'];
-    if (noiseBudget >= 64) {
+    if (renderParameters['noise.lowPerf'] >= 0.5) {
+      // 低性能模式（对齐 PhiraiAd low_performance）：跳过 WebGL 着色器，直接 2D 绘制轻量半透明红块与细边框
+      const t = timeBgm;
+      const aspect = canvasfg.width / Math.max(1, canvasfg.height);
+      ctxfg.save();
+      ctxfg.setTransform(1, 0, 0, 1, 0, 0);
+      for (const area of noiseAreas) {
+        if (!area.visible(t)) continue;
+        const phase = noisePhase(area, t);
+        if (phase === 0) continue;
+        const pose = area.pose(t, aspect);
+        if (Math.abs(pose.size.x) < 1e-4 || Math.abs(pose.size.y) < 1e-4) continue;
+        const fade = noiseFade(area, t);
+        if (fade <= 0.01) continue;
+        const pw = (Math.abs(pose.size.x) / (10 * aspect)) * canvasfg.width;
+        const ph = (Math.abs(pose.size.y) / 10) * canvasfg.height;
+        const px = app.matX((pose.center.x / (10 * aspect)) + 0.5);
+        const py = app.matY(0.5 + pose.center.y / 10);
+        ctxfg.save();
+        ctxfg.translate(px, py);
+        ctxfg.rotate(noiseAngleRadians(pose.angle));
+        if (area.isSubtract) {
+          ctxfg.strokeStyle = `rgba(255, 110, 110, ${(0.55 * fade).toFixed(3)})`;
+          ctxfg.lineWidth = Math.max(1.5, canvasfg.height * 0.0025);
+          ctxfg.setLineDash([8, 6]);
+          ctxfg.strokeRect(-pw / 2, -ph / 2, pw, ph);
+        } else {
+          const isActive = phase === 3;
+          ctxfg.fillStyle = isActive
+            ? `rgba(215, 38, 42, ${(0.40 * fade).toFixed(3)})`
+            : `rgba(180, 42, 46, ${(0.14 * fade).toFixed(3)})`;
+          ctxfg.fillRect(-pw / 2, -ph / 2, pw, ph);
+          if (isActive) {
+            ctxfg.strokeStyle = `rgba(255, 84, 84, ${(0.85 * fade).toFixed(3)})`;
+            ctxfg.lineWidth = Math.max(1.5, canvasfg.height * 0.003);
+            ctxfg.strokeRect(-pw / 2, -ph / 2, pw, ph);
+          }
+        }
+        ctxfg.restore();
+      }
+      // 低性能模式下的手指光环提示
+      for (const h of noiseHovers) {
+        if (h.scale <= 0.01) continue;
+        const r = canvasfg.height * 0.14 * h.scale;
+        const g = ctxfg.createRadialGradient(h.x, h.y, 0, h.x, h.y, r);
+        g.addColorStop(0, 'rgba(255, 64, 64, 0.55)');
+        g.addColorStop(1, 'rgba(255, 32, 32, 0)');
+        ctxfg.fillStyle = g;
+        ctxfg.beginPath();
+        ctxfg.arc(h.x, h.y, r, 0, Math.PI * 2);
+        ctxfg.fill();
+      }
+      ctxfg.restore();
+    } else if (noiseBudget >= 64) {
       const masks = buildNoiseMaskCached();
       if (masks == null) noiseTrace += '|call:null@' + timeChart.toFixed(2);
-      if (masks != null) {
-        // 手指光晕交给着色器做（官方的 hover 覆盖 + 触摸泛红），坐标换算到「x 乘 W/H、y 0..1」空间
-        const noiseTouches = noiseHovers
-          .filter((h) => h.scale > 0.01)
-          // 着色器里 hoverSample 用的是 uv 空间：顶点着色器 uv = ((x+1)/2, (1-y)/2)，
-          // 即 uv.y=0 在**屏幕顶部**、1 在底部，且 p = uv * _ScreenParams.xy / _ScreenParams.yy
-          // 所以 x 要除以画布高度、y 也用「离顶部的高度」直接除，不能再做 1- 翻转，
-          // 否则手指光环会上下颠倒（之前就是这样，屏幕下方按下却在屏幕上方发光）。
-          .map((h) => ({ x: h.x / canvasfg.height, y: h.y / canvasfg.height }));
+      const noiseTouches = noiseHovers
+        .filter((h) => h.scale > 0.01)
+        .map((h) => ({ x: h.x / canvasfg.height, y: h.y / canvasfg.height, scale: h.scale }));
+      const removeDistortion = renderParameters['noise.noDistortion'] >= 0.5;
+      if (masks != null || noiseTouches.length > 0) {
         const previousSmoothing = ctxfg.imageSmoothingEnabled;
         const previousQuality = ctxfg.imageSmoothingQuality;
-        // 1) Ready（激活前 0.5s）：官方主着色器的 ready 变体 —— 填充/描边/发光/位移全被替换成 0，
-        //    只剩 _ShineColor*0.12*(0.5*sin(t*37.9)+1)*cov² 的加色白光（约 6Hz 呼吸），alpha=0。
-        //    以前复用 DisabledBlock 通路（暗红+火花）且遮罩还被 warp，观感完全不对。
-        if (masks.ready != null) {
+        if (masks?.ready != null) {
           noiseBlocks.render(canvasfg, masks.ready.canvas, masks.ready.w, masks.ready.h, timeChart, noiseBudget, masks.ready.clip, [], {
             layer: 1,
           });
         }
-        // 2) Disabled（出现后到激活前 / 结束后的残影）：官方独立的 DisabledBlock 程序，
-        //    暗红填充 + 火花、无边框无发光（着色器 uLayer == 0 分支，读 uMasks.a）。
-        //    以前用 2D 半透明矩形 + 随机方点近似，又暗又平，且完全不跟皮肤参数走。
-        if (masks.disabled != null) {
-          // 官方 disabled 是加色（ONE/ONE，着色器输出 alpha=0）：填充 0.4、火花 3.5，谱面从暗红下面透出来。
+        if (masks?.disabled != null) {
           noiseBlocks.render(canvasfg, masks.disabled.canvas, masks.disabled.w, masks.disabled.h, timeChart, noiseBudget, masks.disabled.clip, [], {
             layer: 0,
           });
         }
-        // 3) Active：完整效果（位移 compose + 像素化场景 + 粉红描边 + 5 环外发光）
-        if (masks.active != null) {
-          noiseBlocks.render(canvasfg, masks.active.canvas, masks.active.w, masks.active.h, timeChart, noiseBudget, masks.active.clip, noiseTouches);
-          // 描边走 NEAREST（官方 edge RT 是 NEAREST 的 1/4 分辨率，1 格 = 4 屏幕像素，本来就是块状），
-          // 外发光走 LINEAR（官方 glow RT 是唯一的 LINEAR，5 环台阶靠它糊成连续梯度）。
-          // 之前两者都用 high 质量插值，1/2 分辨率的噪点被抹成短划线 —— 就是用户报的「粒子拉伸感」。
-          ctxfg.globalCompositeOperation = 'source-over';
-          ctxfg.globalAlpha = 1;
-          ctxfg.imageSmoothingEnabled = true;
-          ctxfg.imageSmoothingQuality = 'high';
-          ctxfg.drawImage(noiseGlowOnlyCanvas, 0, 0, canvasfg.width, canvasfg.height);
-          ctxfg.imageSmoothingEnabled = false;
-          ctxfg.drawImage(noiseRimCanvas, 0, 0, canvasfg.width, canvasfg.height);
+        if (masks?.active != null) {
+          noiseBlocks.render(canvasfg, masks.active.canvas, masks.active.w, masks.active.h, timeChart, noiseBudget, masks.active.clip, noiseTouches, {
+            removeDistortion,
+          });
+        } else if (noiseTouches.length > 0) {
+          // 手指已被噪域捕获但当前噪域恰好消失：仍渲染触摸按压红光直到松手
+          const emptyMask = document.createElement('canvas');
+          emptyMask.width = 4;
+          emptyMask.height = 4;
+          noiseBlocks.render(canvasfg, emptyMask, 4, 4, timeChart, noiseBudget, null, noiseTouches, {
+            removeDistortion,
+          });
         }
         ctxfg.imageSmoothingEnabled = previousSmoothing;
         ctxfg.imageSmoothingQuality = previousQuality;
@@ -2482,7 +2531,8 @@ function loopCanvas() {
   else ctxfg.globalAlpha = 1 - tween.easeOutSine(timeOut.second * 1.5);
   if (timeIn.second >= 2.5) tmps.customForeDraw?.(ctxfg); // 自定义前景
   if (timeIn.second >= 2.5) main.filter?.(ctxfg, timeBgm, nowTimeMS / 1e3); // 滤镜处理
-  if (checkFeedback.checked) hitFeedbackList.animate(); // 绘制打击特效0
+  // 嵌入 UI 游玩模式下不绘制触控圆点反馈，仅保留谱面自身打击特效
+  if (checkFeedback.checked && !document.body.classList.contains('embedded')) hitFeedbackList.animate(); // 绘制打击特效0
   ctxfg.resetTransform();
   drawChartText();
   drawPauseButton();
@@ -2904,6 +2954,7 @@ function rebuildNoiseAreas(): void {
  * 每个区域都算「严格包含」与「外扩 0.3 世界单位的容差包含」两次，两者都为覆盖才算（贴边不吞）。
  */
 function noiseBlockedAt(x: number, y: number): boolean {
+  if (renderParameters['noise.enabled'] < 0.5) return false;
   if (renderParameters['noise.mechanic'] < 0.5) return false;
   if (noiseAreas.length === 0) return false;
   const w = canvasfg.width, h = canvasfg.height;
@@ -2960,25 +3011,8 @@ const hoverGlowOut = document.createElement('canvas');
 // union/subtract 等中间画布按「阶段组」分池创建（active / ready / disabled 各一套）。
 const noiseRaggedCanvas = document.createElement('canvas');
 const noiseMaskCanvas = document.createElement('canvas');
-const noiseRimCanvas = document.createElement('canvas');
-const noiseGlowOnlyCanvas = document.createElement('canvas');
-const noiseEdgeSourceCanvas = document.createElement('canvas');
-const noiseRimDilateCanvas = document.createElement('canvas');
-const noiseGlowCanvas = document.createElement('canvas');
-const noiseGlowAltCanvas = document.createElement('canvas');
-const noiseGlowBandCanvas = document.createElement('canvas');
-const noiseGlowAccumCanvas = document.createElement('canvas');
-// 遮罩分辨率：PhiraiAd 的 mask RT 是 native/8 + NEAREST，edge/glow 是 native/4 + LINEAR。
-// 原版那种"粗块 + 撕裂"的轮廓就是 8 像素格子被位移场揉碎的结果，所以不能取太细。
-// 逐像素 warp 只在 1/8 上做（省 4 倍 CPU，避免周期性掉帧），描边/发光在 2 倍分辨率
-// （= native/4）上膨胀，1 格仍等于 4 屏幕像素，与官方 edge 同粗。
-const NOISE_MASK_DIV = 8;
-const NOISE_EDGE_SCALE = 2;
-// PhiraiAd GlowMask 的 5 环权重（render.rs:1604，等比约 0.617 衰减）与材质里的透明度
-// （materials.json 键 "5"：_EdgeOpacity 0.8 / _GlowIntensity 0.8，描边粉红、外发光红）
-const NOISE_GLOW_WEIGHTS = [0.45856798, 0.28286123, 0.15658922, 0.07305908, 0.02494781];
-const NOISE_EDGE_OPACITY = 0.8;
-const NOISE_GLOW_OPACITY = 0.8;
+// 遮罩与边缘：高密度细锯齿遮罩在 buildNoiseMask 中按 ~360~480 宽构建，
+// 描边与手指触发的外发光在 WebGL 着色器中按 (w*2, h*2) 网格实时计算。
 
 function noisePrepare(target: HTMLCanvasElement, w: number, h: number): CanvasRenderingContext2D | null {
   if (target.width !== w || target.height !== h) {
@@ -2992,16 +3026,6 @@ function noisePrepare(target: HTMLCanvasElement, w: number, h: number): CanvasRe
   c.globalCompositeOperation = 'source-over';
   c.clearRect(0, 0, w, h);
   return c;
-}
-
-/** 以 radius 个格子的邻域偏移重复绘制 ≈ 膨胀 */
-function noiseDilate(dst: CanvasRenderingContext2D, src: HTMLCanvasElement, radius: number, w: number, h: number): void {
-  for (let dx = -radius; dx <= radius; dx++) {
-    for (let dy = -radius; dy <= radius; dy++) {
-      if (dx * dx + dy * dy > radius * radius + radius) continue;
-      dst.drawImage(src, dx, dy, w, h);
-    }
-  }
 }
 
 // 位移贴图（官方 _DisplaceMap = texture_30.png，256x256，Linear + Repeat）：
@@ -3070,7 +3094,8 @@ let noiseMaskCache: NoiseMaskSet | null = null;
 /** 15Hz 重建遮罩（画布合成 + 位移 warp + 膨胀 + getImageData 很贵，逐帧重建会掉帧） */
 let noiseTrace = 'none';
 function buildNoiseMaskCached(): NoiseMaskSet | null {
-  const key = Math.floor(timeChart * 30) + '|' + canvasfg.width + 'x' + canvasfg.height + '|' + noiseAreas.length;
+  const preciseFlag = renderParameters['noise.precise'] >= 0.5 ? 1 : 0;
+  const key = Math.floor(timeChart * 30) + '|' + canvasfg.width + 'x' + canvasfg.height + '|' + noiseAreas.length + '|' + preciseFlag;
   if (key === noiseMaskKey) return noiseMaskCache;
   noiseMaskKey = key;
   noiseMaskCache = buildNoiseMask();
@@ -3224,108 +3249,22 @@ function buildNoiseGroup(name: string, phases: number[], w: number, h: number, a
   return { canvas: pool.mask, clip: name === 'active' ? noiseRaggedCanvas : pool.clip, w, h };
 }
 
-/** Active 的外轮廓描边 + 5 环外发光（官方只对 active 做：render.rs:1597-1642） */
-function buildNoiseEdgeGlow(w: number, h: number): void {
-  // 官方 edge/glow RT = native/4（本实现里 = 遮罩的 2 倍分辨率）。
-  // 逐像素 warp 已经在 1/8 分辨率做完，这里只把参差遮罩按 NEAREST 放大后在更高分辨率上膨胀，
-  // 既能保住 4px 一格的描边粗细，又不用在 4 倍像素上重算位移场（旧实现掉帧的主因）。
-  const ew = w * NOISE_EDGE_SCALE;
-  const eh = h * NOISE_EDGE_SCALE;
-  const edgeSource = noisePrepare(noiseEdgeSourceCanvas, ew, eh);
-  if (edgeSource == null) return;
-  // 放大时开双线性：参差遮罩是 1/8 native 的二值覆盖率，NEAREST 放大后描边就是
-  // 4px 一格的硬台阶（用户报的「边缘锯齿化」）。平滑放大把台阶变成 1~2px 的灰度过渡，
-  // 后面的膨胀/环带照旧按灰度算，描边粗细不变但轮廓变顺。
-  edgeSource.imageSmoothingEnabled = true;
-  edgeSource.imageSmoothingQuality = 'high';
-  edgeSource.drawImage(noiseRaggedCanvas, 0, 0, ew, eh);
-
-  // 2) 边框：对参差遮罩膨胀 1 格后减去自身
-  const rimDilate = noisePrepare(noiseRimDilateCanvas, ew, eh);
-  const rimCtx = noisePrepare(noiseRimCanvas, ew, eh);
-  if (rimDilate == null || rimCtx == null) return;
-  noiseDilate(rimDilate, noiseEdgeSourceCanvas, 1, ew, eh);
-  const rimDilatePixels = noiseReadAlpha(noiseRimDilateCanvas, ew, eh);
-  const solidPixels = noiseReadAlpha(noiseEdgeSourceCanvas, ew, eh);
-  // 2b) 5 环外发光（PhiraiAd GlowMask_program_0.glsl:41-79 + render.rs:1604 的环权重）：
-  //     每环把上一环再膨胀 1 格，环带 = 新环 - 旧环，只在遮罩外累加。
-  const glow = new Float32Array(ew * eh);
-  {
-    // 环带（膨胀后 − 膨胀前）与权重累加全部交给合成器：'destination-out' 求差、'lighter' 叠加权重。
-    // 旧实现每环都要 getImageData 一次（div=2 时一帧 8 次读回，掉到 60fps 以下），现在整段只读回 1 次。
-    let glowFrom = noiseEdgeSourceCanvas;
-    const bandCtx = noisePrepare(noiseGlowBandCanvas, ew, eh);
-    const accumCtx = noisePrepare(noiseGlowAccumCanvas, ew, eh);
-    if (bandCtx != null && accumCtx != null) {
-      for (let ring = 0; ring < NOISE_GLOW_WEIGHTS.length; ring++) {
-        const glowTarget = ring % 2 === 0 ? noiseGlowCanvas : noiseGlowAltCanvas;
-        const glowCtx = noisePrepare(glowTarget, ew, eh);
-        if (glowCtx == null) break;
-        noiseDilate(glowCtx, glowFrom, 1, ew, eh);
-        noisePrepare(noiseGlowBandCanvas, ew, eh);
-        bandCtx.globalCompositeOperation = 'source-over';
-        bandCtx.drawImage(glowTarget, 0, 0);
-        bandCtx.globalCompositeOperation = 'destination-out';
-        bandCtx.drawImage(glowFrom, 0, 0);
-        bandCtx.globalCompositeOperation = 'source-over';
-        accumCtx.globalCompositeOperation = 'lighter';
-        accumCtx.globalAlpha = NOISE_GLOW_WEIGHTS[ring];
-        accumCtx.drawImage(noiseGlowBandCanvas, 0, 0);
-        accumCtx.globalAlpha = 1;
-        accumCtx.globalCompositeOperation = 'source-over';
-        glowFrom = glowTarget;
-      }
-      const glowPixels = noiseReadAlpha(noiseGlowAccumCanvas, ew, eh);
-      for (let i = 0; i < ew * eh; i++) glow[i] = glowPixels[i * 4 + 3] / 255;
-    }
-  }
-
-  // 3) 描边画布、外发光画布
-  //    官方 edge 与 glow 是两张独立 RT、过滤方式也不同（edge NEAREST、glow LINEAR），
-  //    合成一张的话要么描边被糊掉、要么外发光变成方块台阶，所以这里也分成两张。
-  const rimImage = rimCtx.createImageData(ew, eh);
-  const glowCtx = noisePrepare(noiseGlowOnlyCanvas, ew, eh);
-  if (glowCtx == null) return;
-  const glowImage = glowCtx.createImageData(ew, eh);
-  for (let i = 0; i < rimImage.data.length; i += 4) {
-    const ring = (rimDilatePixels[i + 3] - solidPixels[i + 3]) / 255;
-    // 官方 EdgeMask 无阈值（EdgeMask_program_1.glsl:62-67 直接 max8 邻域减 compose），
-    // 设阈值会把 1 texel（=4 屏幕像素）的细边整段吃掉。
-    const edgeAlpha = ring * NOISE_EDGE_OPACITY;
-    const glowAlpha = Math.min(1, glow[i >> 2]) * NOISE_GLOW_OPACITY;
-    if (edgeAlpha > 0.002) {
-      rimImage.data[i] = 255;
-      rimImage.data[i + 1] = 84;
-      rimImage.data[i + 2] = 84;
-      rimImage.data[i + 3] = Math.round(Math.min(1, edgeAlpha) * 255);
-    }
-    if (glowAlpha > 0.002) {
-      glowImage.data[i] = 255;
-      glowImage.data[i + 1] = 46;
-      glowImage.data[i + 2] = 46;
-      glowImage.data[i + 3] = Math.round(Math.min(1, glowAlpha) * 255);
-    }
-  }
-  rimCtx.putImageData(rimImage, 0, 0);
-  glowCtx.putImageData(glowImage, 0, 0);
-}
-
 function buildNoiseMask(): NoiseMaskSet | null {
   if (!noiseHasVisible()) return null;
   loadNoiseDisplace();
-  // 遮罩尺寸取偶数：shader 用 _EffectRT_TexelSize.zw*0.5 推逻辑分辨率，奇数会有半格偏移
-  const w = Math.max(32, Math.ceil(canvasfg.width / NOISE_MASK_DIV) & ~1);
-  const h = Math.max(18, Math.ceil(canvasfg.height / NOISE_MASK_DIV) & ~1);
-  const aspect = canvasfg.width / canvasfg.height;
+  // 提高遮罩分辨率（约 360~480 宽，取偶数）以完整还原 _DisplaceMap (256x256 * 2.13) 的细密锯齿，
+  // 同时 edgeGrid = (w*2, h*2) 达到 ~720~960，让锯齿红边框细锐而不显粗糙大像素块。
+  const aspect = canvasfg.width / Math.max(1, canvasfg.height);
+  const w = Math.min(480, Math.max(320, Math.round(canvasfg.width / 4))) & ~1;
+  const h = Math.max(180, Math.round(w / Math.max(0.2, aspect))) & ~1;
   // 三态各自一张遮罩（官方 render.rs:1392-1408 的 geometry[0..5] 也是这么分组的）：
   //   active 完整走位移 compose；ready 同样合成但渲染时不做位移、不画边框；
   //   disabled 不 warp（官方 DisabledBlock 自己在着色器里算位移），覆盖率写进 alpha。
-  const active = buildNoiseGroup('active', [3], w, h, aspect, true, false);
+  const active = buildNoiseGroup('active', [3], w, h, aspect, renderParameters['noise.precise'] < 0.5, false);
   // ready 官方不做位移（render.rs:1571 只给 Active 传 noise RT），以前跟着 warp 会让呼吸块边缘乱抖。
   const ready = buildNoiseGroup('ready', [2], w, h, aspect, false, false);
   const disabled = buildNoiseGroup('disabled', [1, 4], w, h, aspect, false, true);
   if (active == null && ready == null && disabled == null) return null;
-  if (active != null) buildNoiseEdgeGlow(w, h);
   return { active, ready, disabled, w, h };
 }
 

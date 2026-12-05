@@ -1,6 +1,6 @@
 // 噪域渲染：直接使用 daogemm 噪域画笔（Phira-Pro block_shader_full.frag，GPL-3.0）的
 // GLSL 原文与官方材质参数，通过 6 张贴图（场景 / 遮罩 / 位移 / 火花 / 辅助 / 噪声）绘制。
-import { FRAG_BLIT, FRAG_SRC, VERT_BLIT, VERT_BLOCK } from './noiseShader';
+import { FRAG_SRC, VERT_BLOCK } from './noiseShader';
 import { NOISE_DISPLACE_SRC, NOISE_SPARK_SRC, NOISE_TEXTURE_SRC } from './noiseTextures';
 
 const BASE_FLOATS: Record<string, number> = {
@@ -38,15 +38,12 @@ export class NoiseBlocks {
   private canvas: HTMLCanvasElement | null = null;
   private gl: WebGLRenderingContext | null = null;
   private quad: WebGLBuffer | null = null;
-  private adaptiveWidth = 384;
+  private adaptiveWidth = 1280;
   private slowFrames = 0;
   private program: WebGLProgram | null = null;
-  private blitProgram: WebGLProgram | null = null;
-  private blitTexture: WebGLUniformLocation | null = null;
   private uniforms = new Map<string, WebGLUniformLocation | null>();
   private textures: (WebGLTexture | null)[] = [null, null, null, null, null, null];
   private fallback = false;
-  private outCanvas: HTMLCanvasElement | null = null;
 
   private ensure(): boolean {
     if (this.gl != null) return true;
@@ -54,7 +51,7 @@ export class NoiseBlocks {
     const canvas = document.createElement('canvas');
     canvas.width = 16;
     canvas.height = 16;
-    const gl = canvas.getContext('webgl', { premultipliedAlpha: false, alpha: true, antialias: false, depth: false, stencil: false });
+    const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false, depth: false, stencil: false });
     if (gl == null) {
       this.fallback = true;
       console.warn('[NoiseBlocks] no webgl context');
@@ -93,23 +90,6 @@ export class NoiseBlocks {
       console.warn('[NoiseBlocks] link failed:', gl.getProgramInfoLog(program));
       this.fallback = true;
       return false;
-    }
-    // 场景 blit program（官方噪域是"先画场景，再叠加效果层"，之前漏了这一步）
-    const blitVS = compile(gl.VERTEX_SHADER, VERT_BLIT);
-    const blitFS = compile(gl.FRAGMENT_SHADER, FRAG_BLIT);
-    if (blitVS != null && blitFS != null) {
-      const blitProgram = gl.createProgram();
-      if (blitProgram != null) {
-        gl.attachShader(blitProgram, blitVS);
-        gl.attachShader(blitProgram, blitFS);
-        gl.linkProgram(blitProgram);
-        if (gl.getProgramParameter(blitProgram, gl.LINK_STATUS) === true) {
-          this.blitProgram = blitProgram;
-          this.blitTexture = gl.getUniformLocation(blitProgram, 'uTex');
-        }
-      }
-      gl.deleteShader(blitVS);
-      gl.deleteShader(blitFS);
     }
     this.canvas = canvas;
     this.gl = gl;
@@ -152,7 +132,7 @@ export class NoiseBlocks {
     return true;
   }
 
-  public render(target: HTMLCanvasElement, mask: HTMLCanvasElement, maskW: number, maskH: number, time: number, maxWidth = 384, clip: HTMLCanvasElement | null = null, touches: Array<{ x: number; y: number }> = [], opts: { layer?: number; displaceStrength?: number; backgroundPixelScale?: number; fillOpacity?: number; sparkMapOpacity?: number; disabledFillOpacity?: number; disabledSparkOpacity?: number } = {}): void {
+  public render(target: HTMLCanvasElement, mask: HTMLCanvasElement, maskW: number, maskH: number, time: number, maxWidth = 384, clip: HTMLCanvasElement | null = null, touches: Array<{ x: number; y: number; scale?: number }> = [], opts: { layer?: number; displaceStrength?: number; backgroundPixelScale?: number; fillOpacity?: number; sparkMapOpacity?: number; disabledFillOpacity?: number; disabledSparkOpacity?: number; removeDistortion?: boolean } = {}): void {
     this.calls++;
     if (!this.ensure()) return;
     const gl = this.gl;
@@ -163,15 +143,14 @@ export class NoiseBlocks {
     if (sourceW <= 0 || sourceH <= 0) return;
     // 噪域着色器非常重（官方 600 行、多次采样），分辨率是主要性能杠杆；它就是噪点，降采样几乎看不出。
     // 自适应：上一帧太慢就自动降档，够快再慢慢升回去。
-    if (this.slowFrames > 4 && this.adaptiveWidth > 256) {
-      this.adaptiveWidth = Math.round(this.adaptiveWidth * 0.8);
+    if (this.slowFrames > 4 && this.adaptiveWidth > 512) {
+      this.adaptiveWidth = Math.round(this.adaptiveWidth * 0.85);
       this.slowFrames = 0;
     } else if (this.slowFrames < -30 && this.adaptiveWidth < maxWidth) {
       this.adaptiveWidth = Math.min(maxWidth, Math.round(this.adaptiveWidth * 1.15));
       this.slowFrames = 0;
     }
-    // 下限 256：再低遮罩/噪点就会粗到看起来"边框对不上"
-    const budget = Math.min(maxWidth, Math.max(256, this.adaptiveWidth));
+    const budget = Math.min(maxWidth, Math.max(512, this.adaptiveWidth));
     const startedAt = performance.now();
     const scale = Math.min(1, budget / Math.max(1, sourceW));
     const width = Math.max(1, Math.round(sourceW * scale));
@@ -182,19 +161,20 @@ export class NoiseBlocks {
     }
     gl.viewport(0, 0, width, height);
     gl.disable(gl.BLEND);
-    gl.clearColor(0, 0, 0, 1);
+    // 清为完全透明：噪域着色器只输出噪域与外溢光效层（不把底图 blit 到低分辨率 GL 画布），
+    // 因此后续不再需要 destination-in 裁切，噪域外发光/触摸光晕/粒子可自由溢出框外且不糊底图。
+    gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    // 场景
+    // 场景（LINEAR 采样，消除分块马赛克）
     gl.bindTexture(gl.TEXTURE_2D, this.textures[0]);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); // 与遮罩一致：shader 的 uv 已是屏幕空间
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, target);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    // 遮罩：**不**做 flipY。shader 里的 uv 已经是屏幕空间（v=0 在底部），
-    // 遮罩画布是自上而下的，若按 flipY 上传会与 2D 边框（屏幕空间）上下错位。
+    // 遮罩（NEAREST 采样，与 PhiraiAd Targets::new 一致：保留 1/8 分辨率噪域的锯齿马赛克轮廓）
     gl.bindTexture(gl.TEXTURE_2D, this.textures[1]);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mask);
@@ -203,29 +183,8 @@ export class NoiseBlocks {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    // 先把场景 blit 到 GL 画布（官方做法），否则框外会变成透明/黑
-    if (this.blitProgram != null) {
-      gl.disable(gl.BLEND);
-      gl.useProgram(this.blitProgram);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.textures[0]);
-      if (this.blitTexture != null) gl.uniform1i(this.blitTexture, 0);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-      const blitPos = gl.getAttribLocation(this.blitProgram, 'aPos');
-      if (blitPos >= 0) {
-        gl.enableVertexAttribArray(blitPos);
-        gl.vertexAttribPointer(blitPos, 2, gl.FLOAT, false, 0, 0);
-      }
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
-    // 效果层混合（官方 render.rs:1147 vs 1190-1196）：
-    //   Active/Ready = (One, OneMinusSrcAlpha)  —— 预乘 over，按 alpha 覆盖
-    //   Disabled     = (One, One)               —— 纯加色，谱面必须透出来
-    // 早期三层统一用 over，disabled 又输出 alpha=1，等于把整张谱面擦成暗红板。
-    const blendLayer = opts.layer ?? 3;
     gl.useProgram(this.program);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, blendLayer === 0 ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+    gl.disable(gl.BLEND);
     for (const [name, value] of Object.entries(BASE_FLOATS)) this.uniform1f(name, value);
     // 官方把 active / ready / disabled 拆成三遍：ready 变体把位移与环境采样都置 0（render.rs:212-229），
     // disabled 走 uLayer==0 的独立分支（DisabledBlock_program_0）。这里用同一套程序按参数区分。
@@ -234,7 +193,11 @@ export class NoiseBlocks {
     if (opts.disabledFillOpacity != null) this.uniform1f('uDisabledFillOpacity', opts.disabledFillOpacity);
     if (opts.disabledSparkOpacity != null) this.uniform1f('uDisabledSparkOpacity', opts.disabledSparkOpacity);
     if (opts.displaceStrength != null) this.uniform1f('_DisplaceStrength', opts.displaceStrength);
-    if (opts.backgroundPixelScale != null) this.uniform1f('_BackgroundPixelScale', opts.backgroundPixelScale);
+    // _BackgroundPixelScale=6 是按 1080p/高分屏原生像素定义的；当 GL 画布降采样时按比例缩放，避免内部马赛克块被放大
+    const bgScaleRatio = width / Math.max(1920, sourceW);
+    const effectiveBgPixelScale = Math.max(2.0, (opts.backgroundPixelScale ?? BASE_FLOATS._BackgroundPixelScale) * bgScaleRatio);
+    this.uniform1f('_BackgroundPixelScale', effectiveBgPixelScale);
+    this.uniform1f('_RemoveDistortion', opts.removeDistortion === true ? 1 : 0);
     for (const [name, value] of Object.entries(BASE_COLORS)) this.uniform4f(name, value);
     this.uniform3f('_SparkTint', SPARK_TINT);
     this.uniform3f('uDisabledSparkTint', DISABLED_SPARK_TINT);
@@ -260,6 +223,14 @@ export class NoiseBlocks {
       }
       gl.uniform2fv(touchPos, touchBuf);
     }
+    const touchScale = gl.getUniformLocation(this.program, '_TouchScale[0]');
+    if (touchScale != null) {
+      const scaleBuf = new Float32Array(10);
+      for (let i = 0; i < touchList.length; i++) {
+        scaleBuf[i] = touchList[i].scale ?? 1;
+      }
+      gl.uniform1fv(touchScale, scaleBuf);
+    }
     const bindTexture = (unit: number, index: number, name: string): void => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, this.textures[index]);
@@ -280,49 +251,22 @@ export class NoiseBlocks {
     }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.disable(gl.BLEND);
-    // 合成回 2D 画布（保留原帧 alpha）
+    // 直接用 premultiplied source-over 叠回原画面（不做 clip 裁切，允许发光与触摸光晕自由溢出噪域框外）：
+    // Active（预乘 alpha）正常覆盖；Ready/Disabled（alpha=0 的纯光效）自动等效加色混合，且框外透明区域完全不碰原画面。
+    void clip;
     const ctx = target.getContext('2d');
     if (ctx == null) return;
-    if (clip == null) {
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalCompositeOperation = 'source-in';
-      ctx.globalAlpha = 1;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(canvas, 0, 0, sourceW, sourceH);
-      ctx.restore();
-      return;
-    }
-    // 先把结果画到离屏画布，再用 clip（白色=噪域填充）裁掉，最后 source-over 叠回原画面：
-    // 这样噪域外的判定线/音符保持原样（不会被 shader 的 1/3 采样场景覆盖）。
-    if (this.outCanvas == null) this.outCanvas = document.createElement('canvas');
-    const out = this.outCanvas;
-    if (out.width !== sourceW || out.height !== sourceH) {
-      out.width = sourceW;
-      out.height = sourceH;
-    }
-    const octx = out.getContext('2d');
-    if (octx == null) return;
-    octx.setTransform(1, 0, 0, 1, 0, 0);
-    octx.globalCompositeOperation = 'source-over';
-    octx.globalAlpha = 1;
-    octx.clearRect(0, 0, sourceW, sourceH);
-    // 噪域着色器只按 budget 宽度渲染（常见 1/2 屏），放大时必须 NEAREST：
-    // 官方场景采样本身就是 1/6 分辨率的像素块（裁切感），双线性放大反而把小块抹成短划线。
-    octx.imageSmoothingEnabled = false;
-    octx.drawImage(canvas, 0, 0, sourceW, sourceH);
-    octx.globalCompositeOperation = 'destination-in';
-    octx.drawImage(clip, 0, 0, sourceW, sourceH);
-    octx.globalCompositeOperation = 'source-over';
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    ctx.drawImage(out, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(canvas, 0, 0, sourceW, sourceH);
     ctx.restore();
     const cost = performance.now() - startedAt;
-    if (cost > 6) this.slowFrames++;
-    else if (cost < 2.5) this.slowFrames--;
+    if (cost > 8) this.slowFrames++;
+    else if (cost < 3) this.slowFrames--;
   }
 
   public calls = 0;

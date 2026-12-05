@@ -99,6 +99,8 @@ uniform 	mediump float _DisplaceStrength;
 uniform 	mediump vec4 _DisplaceDirection;
 uniform int _TouchPosCount;
 uniform 	vec2 _TouchPos[10];
+uniform 	float _TouchScale[10];
+uniform 	float _RemoveDistortion;
 uniform 	float _TouchPosShine;
 uniform 	float _TouchPosRadius;
 uniform 	float _TouchPosSDFSmoothness;
@@ -232,13 +234,65 @@ vec4 fullActive() {
     u_xlat0.x = -abs(u_xlat0.x) + clipHalfWidth;
     u_xlatb0.x = u_xlat0.x<0.0;
     if(u_xlatb0.x){discard;}
-    u_xlat16_0 = composeSample(fieldUV);
-    u_xlat16.xy = fieldUV.xy * _EffectRT_TexelSize.zw;
-    u_xlat16.xy = floor(u_xlat16.xy);
-    u_xlat16.xy = u_xlat16.xy + vec2(0.5, 0.5);
-    u_xlat16.xy = u_xlat16.xy * _EffectRT_TexelSize.xy;
-    u_xlat16_16 = effectSample(u_xlat16.xy).x;
-    u_xlat16_32 = effectSample(fieldUV).y;
+    float rawCov = composeSample(fieldUV);
+    float sharpCov = rawCov;
+    u_xlat16_0 = sharpCov;
+    // 1:1 复刻 PhiraiAd EdgeMask_program_1 + ActiveBlock：
+    // 在 native/4（_EffectRT_TexelSize.zw）网格上做显式 NEAREST 对齐与 8 邻域 1 texel 膨胀，
+    // 得到原版锐利的锯齿马赛克红边框（不发糊）。
+    vec2 edgeGrid = _EffectRT_TexelSize.zw;
+    vec2 edgeTexel = vec2(1.0) / edgeGrid;
+    vec2 snappedUV = (floor(fieldUV * edgeGrid) + vec2(0.5, 0.5)) * edgeTexel;
+    float centerCov = composeSample(snappedUV);
+    float nMax = centerCov;
+    nMax = max(nMax, composeSample(snappedUV + vec2( edgeTexel.x, 0.0)));
+    nMax = max(nMax, composeSample(snappedUV + vec2(-edgeTexel.x, 0.0)));
+    nMax = max(nMax, composeSample(snappedUV + vec2(0.0,  edgeTexel.y)));
+    nMax = max(nMax, composeSample(snappedUV + vec2(0.0, -edgeTexel.y)));
+    nMax = max(nMax, composeSample(snappedUV + vec2( edgeTexel.x,  edgeTexel.y)));
+    nMax = max(nMax, composeSample(snappedUV + vec2(-edgeTexel.x,  edgeTexel.y)));
+    nMax = max(nMax, composeSample(snappedUV + vec2( edgeTexel.x, -edgeTexel.y)));
+    nMax = max(nMax, composeSample(snappedUV + vec2(-edgeTexel.x, -edgeTexel.y)));
+    float crispEdge = clamp(nMax - centerCov, 0.0, 1.0);
+    // 手指接近度：原版噪域边缘默认不发光，只有在手指按下时，手指光晕周围的噪域边缘才亮起并发出外发光
+    float touchNear = 0.0;
+    if (_TouchPosCount > 0) {
+        vec2 aspectP = fieldUV * _ScreenParams.xy / _ScreenParams.yy;
+        for (int i = 0; i < 10; i++) {
+            if (i >= _TouchPosCount) { break; }
+            float sc = max(_TouchScale[i], 0.01);
+            float d = length(aspectP - _TouchPos[i]) / sc;
+            float fall = 1.0 - smoothstep(0.05, 0.34, d);
+            touchNear = max(touchNear, fall * fall);
+        }
+    }
+    float outerGlow = 0.0;
+    if (touchNear > 0.001 && sharpCov < 0.99) {
+        vec2 texel = vec2(1.0) / _ScreenParams.xy;
+        float r1 = 5.0;
+        float r2 = 12.0;
+        float g1 = 0.0;
+        float g2 = 0.0;
+        g1 += composeSample(fieldUV + vec2( r1, 0.0) * texel);
+        g1 += composeSample(fieldUV + vec2(-r1, 0.0) * texel);
+        g1 += composeSample(fieldUV + vec2(0.0,  r1) * texel);
+        g1 += composeSample(fieldUV + vec2(0.0, -r1) * texel);
+        g1 += composeSample(fieldUV + vec2( r1 * 0.707,  r1 * 0.707) * texel);
+        g1 += composeSample(fieldUV + vec2(-r1 * 0.707,  r1 * 0.707) * texel);
+        g1 += composeSample(fieldUV + vec2( r1 * 0.707, -r1 * 0.707) * texel);
+        g1 += composeSample(fieldUV + vec2(-r1 * 0.707, -r1 * 0.707) * texel);
+        g2 += composeSample(fieldUV + vec2( r2, 0.0) * texel);
+        g2 += composeSample(fieldUV + vec2(-r2, 0.0) * texel);
+        g2 += composeSample(fieldUV + vec2(0.0,  r2) * texel);
+        g2 += composeSample(fieldUV + vec2(0.0, -r2) * texel);
+        g2 += composeSample(fieldUV + vec2( r2 * 0.707,  r2 * 0.707) * texel);
+        g2 += composeSample(fieldUV + vec2(-r2 * 0.707,  r2 * 0.707) * texel);
+        g2 += composeSample(fieldUV + vec2( r2 * 0.707, -r2 * 0.707) * texel);
+        g2 += composeSample(fieldUV + vec2(-r2 * 0.707, -r2 * 0.707) * texel);
+        outerGlow = clamp((g1 * 0.08125 + g2 * 0.04375) * (1.0 - sharpCov), 0.0, 1.0) * touchNear;
+    }
+    u_xlat16_16 = crispEdge;
+    u_xlat16_32 = outerGlow;
     u_xlat16_48 = auxSample(fieldUV).r;
     u_xlat16_1.x = auxSample(fieldUV).g;
     u_xlat16_17 = auxSample(fieldUV).b;
@@ -254,9 +308,11 @@ vec4 fullActive() {
     if(u_xlatb1){discard;}
     u_xlatb1 = 9.99999975e-05<u_xlat16_50;
     if(u_xlatb1){
-        u_xlat16_2.x = u_xlat16_16 * _EdgeOpacity;
-        u_xlat16_34 = u_xlat16_34 * (-u_xlat16_32) + u_xlat16_32;
-        u_xlat16_50 = u_xlat16_34 * _GlowIntensity;
+        // 使用 crispEdge（不要复用后文会被 uDisplaceTex 覆写的 u_xlat16_16，否则边框 alpha 会被压低并钳成白边）
+        float edgeWeight = crispEdge * _EdgeOpacity;
+        u_xlat16_2.x = edgeWeight * (1.0 + 0.45 * touchNear);
+        u_xlat16_34 = u_xlat16_32;
+        u_xlat16_50 = u_xlat16_34 * (_GlowIntensity * 1.45);
         u_xlat16_3.x = dot(_DisplaceDirection.xy, _DisplaceDirection.xy);
         u_xlat16_3.x = inversesqrt(u_xlat16_3.x);
         u_xlat16_3.xy = u_xlat16_3.xx * _DisplaceDirection.xy;
@@ -294,7 +350,7 @@ vec4 fullActive() {
         u_xlat33.xy = u_xlat1.xy * vec2(vec2(_SparkDisplaceIntensity, _SparkDisplaceIntensity)) + sparkUV.xy;
         u_xlat16_33 = texture2D(uSparkTex, u_xlat33.xy).x;
         u_xlat4.xyz = vec3(u_xlat16_33) * _SparkTint.xyz;
-        u_xlat6.xyz = snapshotSample(u_xlat16.xy).xyz;
+        u_xlat6.xyz = snapshotSample(mix(u_xlat16.xy, sceneUV.xy, _RemoveDistortion)).xyz;
         u_xlatb16 = 0<_TouchPosCount;
         if(u_xlatb16){
             u_xlat16.xy = screenPos.xy / screenPos.ww;
@@ -388,12 +444,14 @@ vec4 fullActive() {
         u_xlat16_5.xyz = u_xlat1.xyz + (-u_xlat16_3.xyz);
         u_xlat16_3.xyz = vec3(_FillStrength) * u_xlat16_5.xyz + u_xlat16_3.xyz;
         u_xlat16_5.xyz = vec3(u_xlat16_50) * _GlowColor.xyz;
+        // 保持 PhiraiAd 原版红边框色 _EdgeColor（不混入白色，避免边缘泛白）
         u_xlat16_5.xyz = _EdgeColor.xyz * u_xlat16_2.xxx + u_xlat16_5.xyz;
         u_xlat16_3.xyz = u_xlat16_3.xyz * vec3(u_xlat16_0) + u_xlat16_5.xyz;
         u_xlat16_50 = u_xlat16.x * _TouchPosShine + 1.0;
         u_xlat16_3.xyz = vec3(u_xlat16_50) * u_xlat16_3.xyz;
-        u_xlat16_2.x = u_xlat16_0 * _FillOpacity + u_xlat16_2.x;
-        result.w = u_xlat16_34 * _GlowIntensity + u_xlat16_2.x;
+        // 注意：用 crispEdge 而不是被 uDisplaceTex 覆盖掉的 u_xlat16_16 计算边框 alpha
+        u_xlat16_2.x = u_xlat16_0 * _FillOpacity + crispEdge * clamp(_EdgeOpacity + 0.2 * touchNear, 0.0, 1.0);
+        result.w = u_xlat16_34 * (_GlowIntensity * 1.1) + u_xlat16_2.x;
     } else {
         u_xlat16_3.x = float(0.0);
         u_xlat16_3.y = float(0.0);
@@ -411,173 +469,42 @@ vec4 fullActive() {
     u_xlat16_18 = (u_xlatb0.x) ? u_xlat16_18 : 0.0;
     u_xlatb0.x = 9.99999975e-05<u_xlat48;
     if(u_xlatb0.x){
-        u_xlat0.x = dot(_TouchDisplaceDirection.xy, _TouchDisplaceDirection.xy);
-        u_xlat0.x = inversesqrt(u_xlat0.x);
-        u_xlat0.xy = u_xlat0.xx * _TouchDisplaceDirection.xy;
-        u_xlat1.x = uUnityTime.x * _TouchDisplaceSpeed;
-        u_xlat17.xy = u_xlat0.xy * u_xlat1.xx + touchDisplaceUV.xy;
-        u_xlat49 = max(_TouchBackgroundPixelScale, 1.0);
-        u_xlat17.xy = u_xlat17.xy * _ScreenParams.xy;
-        u_xlat17.xy = u_xlat17.xy / vec2(u_xlat49);
-        u_xlat17.xy = floor(u_xlat17.xy);
-        u_xlat6.x = u_xlat49 * 0.5;
-        u_xlat1.yz = u_xlat17.xy * vec2(u_xlat49) + u_xlat6.xx;
-        u_xlat0.zw = (-u_xlat0.yy);
-        u_xlat22.xy = u_xlat0.zx * u_xlat1.xx + touchDisplaceUV.xy;
-        u_xlat22.xy = u_xlat22.xy * _ScreenParams.xy;
-        u_xlat22.xy = u_xlat22.xy / vec2(u_xlat49);
-        u_xlat22.xy = floor(u_xlat22.xy);
-        u_xlat1.xw = u_xlat22.xy * vec2(u_xlat49) + u_xlat6.xx;
-        u_xlat1 = u_xlat1 / _ScreenParams.xxyy;
-        u_xlat16_32 = texture2D(uDisplaceTex, u_xlat1.yz).x;
-        u_xlat16_1.x = texture2D(uDisplaceTex, u_xlat1.xw).x;
-        u_xlat16_51 = u_xlat16_32 + -0.5;
-        u_xlat16_5.x = u_xlat16_1.x + -0.5;
-        u_xlat32.xy = u_xlat0.wx * u_xlat16_5.xx;
-        u_xlat0.xy = u_xlat0.xy * vec2(u_xlat16_51) + u_xlat32.xy;
-        u_xlat0.xy = u_xlat0.xy * vec2(vec2(_TouchDisplaceStrength, _TouchDisplaceStrength)) + sceneUV.xy;
-        u_xlat16_0 = hoverSample(u_xlat0.xy);
-        u_xlat16.xy = screenPos.xy / screenPos.ww;
-        u_xlat48 = uUnityTime.y * _NoiseDirChangeSpeed;
-        u_xlat1.x = floor(u_xlat48);
-        u_xlat48 = fract(u_xlat48);
-        u_xlat17.x = u_xlat48 * u_xlat48;
-        u_xlat48 = (-u_xlat48) * 2.0 + 3.0;
-        u_xlat48 = u_xlat48 * u_xlat17.x;
-        u_xlat4.xz = u_xlat1.xx * vec2(0.103100002, 0.103100002);
-        u_xlat4.y = float(0.381470025);
-        u_xlat4.w = float(0.93821007);
-        u_xlat4 = fract(u_xlat4);
-        u_xlat17.xyz = u_xlat4.yxx + vec3(33.3300018, 33.3300018, 33.3300018);
-        u_xlat17.x = dot(u_xlat4.xyx, u_xlat17.xyz);
-        u_xlat17.xy = u_xlat17.xx + u_xlat4.xy;
-        u_xlat33.x = u_xlat17.y + u_xlat17.x;
-        u_xlat17.x = u_xlat17.x * u_xlat33.x;
-        u_xlat6.x = fract(u_xlat17.x);
-        u_xlat17.xyz = u_xlat4.wzz + vec3(33.3300018, 33.3300018, 33.3300018);
-        u_xlat17.x = dot(u_xlat4.zwz, u_xlat17.xyz);
-        u_xlat17.xy = u_xlat17.xx + u_xlat4.zw;
-        u_xlat33.x = u_xlat17.y + u_xlat17.x;
-        u_xlat17.x = u_xlat17.x * u_xlat33.x;
-        u_xlat6.y = fract(u_xlat17.x);
-        u_xlat17.xy = u_xlat6.xy * vec2(2.0, 2.0) + vec2(-1.0, -1.0);
-        u_xlat1.x = u_xlat1.x + 1.0;
-        u_xlat4.xz = u_xlat1.xx * vec2(0.103100002, 0.103100002);
-        u_xlat4.y = float(0.381470025);
-        u_xlat4.w = float(0.93821007);
-        u_xlat4 = fract(u_xlat4);
-        u_xlat6.xyz = u_xlat4.yxx + vec3(33.3300018, 33.3300018, 33.3300018);
-        u_xlat1.x = dot(u_xlat4.xyx, u_xlat6.xyz);
-        u_xlat1.xw = u_xlat1.xx + u_xlat4.xy;
-        u_xlat49 = u_xlat1.w + u_xlat1.x;
-        u_xlat1.x = u_xlat1.x * u_xlat49;
-        u_xlat6.x = fract(u_xlat1.x);
-        u_xlat11.xyz = u_xlat4.wzz + vec3(33.3300018, 33.3300018, 33.3300018);
-        u_xlat1.x = dot(u_xlat4.zwz, u_xlat11.xyz);
-        u_xlat1.xw = u_xlat1.xx + u_xlat4.zw;
-        u_xlat49 = u_xlat1.w + u_xlat1.x;
-        u_xlat1.x = u_xlat1.x * u_xlat49;
-        u_xlat6.y = fract(u_xlat1.x);
-        u_xlat1.xw = u_xlat6.xy * vec2(2.0, 2.0) + vec2(-1.0, -1.0);
-        u_xlat1.xw = (-u_xlat17.xy) + u_xlat1.xw;
-        u_xlat1.xy = vec2(u_xlat48) * u_xlat1.xw + u_xlat17.xy;
-        u_xlat1.xy = u_xlat1.xy * vec2(_NoiseEvoSpeed) + noiseUV.xy;
-        u_xlat16_1.xy = texture2D(uNoiseTex, u_xlat1.xy).xy;
-        u_xlat1.xy = u_xlat16_1.xy + vec2(-0.5, -0.5);
-        u_xlat48 = _NoiseRadius + (-_NoiseSmoothness);
-        u_xlat33.x = _NoiseRadius + _NoiseSmoothness;
-        u_xlat33.x = (-u_xlat48) + u_xlat33.x;
-        u_xlat48 = (-u_xlat48) + u_xlat16_0;
-        u_xlat33.x = float(1.0) / u_xlat33.x;
-        u_xlat48 = u_xlat48 * u_xlat33.x;
-        u_xlat48 = clamp(u_xlat48, 0.0, 1.0);
-        u_xlat33.x = u_xlat48 * -2.0 + 3.0;
-        u_xlat48 = u_xlat48 * u_xlat48;
-        u_xlat48 = u_xlat48 * u_xlat33.x;
-        u_xlat33.x = _ScreenParams.y * _SDFCellSize;
-        u_xlat16_5.xy = u_xlat1.xy + u_xlat1.xy;
-        u_xlat1.xy = u_xlat16_5.xy * vec2(vec2(_NoiseDisplaceStrength, _NoiseDisplaceStrength));
-        u_xlat1.xy = u_xlat33.xx * u_xlat1.xy;
-        u_xlat1.xy = u_xlat1.xy / _ScreenParams.xy;
-        u_xlat16.xy = u_xlat16.xy + u_xlat1.xy;
-        u_xlat16.xy = u_xlat16.xy * _ScreenParams.xy;
-        u_xlat16.xy = u_xlat16.xy / u_xlat33.xx;
-        u_xlat1.xy = floor(u_xlat16.xy);
-        u_xlat16.xy = fract(u_xlat16.xy);
-        u_xlat33.x = uUnityTime.y * _SDFMoveSpeed;
-        u_xlat49 = floor(u_xlat33.x);
-        u_xlat33.x = fract(u_xlat33.x);
-        u_xlat6.x = u_xlat33.x * u_xlat33.x;
-        u_xlat33.x = (-u_xlat33.x) * 2.0 + 3.0;
-        u_xlat33.x = u_xlat33.x * u_xlat6.x;
-        u_xlat1.xy = vec2(u_xlat49) + u_xlat1.xy;
-        u_xlat6.xy = u_xlat1.xy * vec2(0.103100002, 0.103100002);
-        u_xlat6.xy = fract(u_xlat6.xy);
-        u_xlat11.xyz = u_xlat6.yxx + vec3(33.3300018, 33.3300018, 33.3300018);
-        u_xlat49 = dot(u_xlat6.xyx, u_xlat11.xyz);
-        u_xlat6.xy = vec2(u_xlat49) + u_xlat6.xy;
-        u_xlat49 = u_xlat6.y + u_xlat6.x;
-        u_xlat49 = u_xlat6.x * u_xlat49;
-        u_xlat6.x = fract(u_xlat49);
-        u_xlat4 = u_xlat1.yxyx + vec4(17.1700001, 17.1700001, 1.0, 1.0);
-        u_xlat4 = u_xlat4 * vec4(0.103100002, 0.103100002, 0.103100002, 0.103100002);
-        u_xlat4 = fract(u_xlat4);
-        u_xlat5 = u_xlat4 + vec4(33.3300018, 33.3300018, 33.3300018, 33.3300018);
-        u_xlat49 = dot(u_xlat4.yxy, u_xlat5.xyy);
-        u_xlat38.xy = vec2(u_xlat49) + u_xlat4.yx;
-        u_xlat49 = u_xlat38.y + u_xlat38.x;
-        u_xlat49 = u_xlat38.x * u_xlat49;
-        u_xlat6.y = fract(u_xlat49);
-        u_xlat49 = dot(u_xlat4.wzw, u_xlat5.zww);
-        u_xlat38.xy = vec2(u_xlat49) + u_xlat4.wz;
-        u_xlat49 = u_xlat38.y + u_xlat38.x;
-        u_xlat49 = u_xlat38.x * u_xlat49;
-        u_xlat11.x = fract(u_xlat49);
-        u_xlat1.xy = u_xlat1.xy + vec2(18.1700001, 18.1700001);
-        u_xlat1.xy = u_xlat1.xy * vec2(0.103100002, 0.103100002);
-        u_xlat1.xy = fract(u_xlat1.xy);
-        u_xlat12.xyz = u_xlat1.yxx + vec3(33.3300018, 33.3300018, 33.3300018);
-        u_xlat49 = dot(u_xlat1.xyx, u_xlat12.xyz);
-        u_xlat1.xy = vec2(u_xlat49) + u_xlat1.xy;
-        u_xlat17.x = u_xlat1.y + u_xlat1.x;
-        u_xlat1.x = u_xlat1.x * u_xlat17.x;
-        u_xlat11.y = fract(u_xlat1.x);
-        u_xlat1.xy = (-u_xlat6.xy) + u_xlat11.xy;
-        u_xlat1.xy = u_xlat33.xx * u_xlat1.xy + u_xlat6.xy;
-        u_xlat16.xy = u_xlat16.xy + (-u_xlat1.xy);
-        u_xlat16.x = dot(u_xlat16.xy, u_xlat16.xy);
-        u_xlat16.x = sqrt(u_xlat16.x);
-        u_xlat16.x = u_xlat16.x + (-_SDFFalloff);
-        u_xlat32.x = float(1.0) / _SDFSmoothness;
-        u_xlat16.x = u_xlat32.x * u_xlat16.x;
-        u_xlat16.x = clamp(u_xlat16.x, 0.0, 1.0);
-        u_xlat32.x = u_xlat16.x * -2.0 + 3.0;
-        u_xlat16.x = u_xlat16.x * u_xlat16.x;
-        u_xlat16.x = u_xlat16.x * u_xlat32.x;
-        u_xlat16_8.xyz = u_xlat16.xxx * _NoiseTint.xyz + u_xlat16.xxx;
-        u_xlat16_8.xyz = clamp(u_xlat16_8.xyz, 0.0, 1.0);
-        u_xlat16_9.xyz = vec3(u_xlat48) * u_xlat16_8.xyz;
-        u_xlat16_51 = u_xlat16_0;
-        u_xlat16_51 = clamp(u_xlat16_51, 0.0, 1.0);
-        u_xlat16_56 = u_xlat16_51 * -2.0 + 3.0;
-        u_xlat16_51 = u_xlat16_51 * u_xlat16_51;
-        u_xlat16_51 = u_xlat16_51 * u_xlat16_56;
-        u_xlat16_10.xyz = vec3(u_xlat16_51) * _TouchGlowColor.xyz;
-        u_xlat16_13.xyz = u_xlat16_9.xyz * u_xlat16_10.xyz;
-        u_xlat16_14.xyz = u_xlat16_13.xyz + u_xlat16_13.xyz;
-        u_xlat16_8.xyz = (-u_xlat16_8.xyz) * vec3(u_xlat48) + vec3(1.0, 1.0, 1.0);
-        u_xlat16_8.xyz = u_xlat16_8.xyz + u_xlat16_8.xyz;
-        u_xlat16_15.xyz = (-vec3(u_xlat16_51)) * _TouchGlowColor.xyz + vec3(1.0, 1.0, 1.0);
-        u_xlat16_8.xyz = (-u_xlat16_8.xyz) * u_xlat16_15.xyz + vec3(1.0, 1.0, 1.0);
-        u_xlatb0.xyz = greaterThanEqual(u_xlat16_9.xyzx, vec4(0.5, 0.5, 0.5, 0.0)).xyz;
-        u_xlat0.x = u_xlatb0.x ? float(1.0) : 0.0;
-        u_xlat0.y = u_xlatb0.y ? float(1.0) : 0.0;
-        u_xlat0.z = u_xlatb0.z ? float(1.0) : 0.0;
-;
-        u_xlat1.xyz = (-u_xlat16_13.xyz) * vec3(2.0, 2.0, 2.0) + u_xlat16_8.xyz;
-        u_xlat0.xyz = u_xlat0.xyz * u_xlat1.xyz + u_xlat16_14.xyz;
-        u_xlat0.xyz = clamp(u_xlat0.xyz, 0.0, 1.0);
-        u_xlat16_8.xyz = u_xlat16_10.xyz * vec3(0.5, 0.5, 0.5) + u_xlat0.xyz;
+        // 参考 PhiraiAd ActiveBlock 触摸光晕着色器：
+        // 用 _DisplaceMap 随时间双向流动扭曲光晕轮廓，叠加双层演化 _NoiseMap 与 _SparkTex 脉动纹理，
+        // 避免单格 Voronoi 切块的同时保留原版流动/噪点着色器质感。
+        vec2 tDir = normalize(_TouchDisplaceDirection.xy);
+        vec2 tPerp = vec2(-tDir.y, tDir.x);
+        float tTime = uUnityTime.x * _TouchDisplaceSpeed;
+        float td1 = texture2D(uDisplaceTex, touchDisplaceUV.xy + tDir * tTime).x - 0.5;
+        float td2 = texture2D(uDisplaceTex, touchDisplaceUV.xy + tPerp * tTime).x - 0.5;
+        vec2 tOffset = (tDir * td1 + tPerp * td2) * (_TouchDisplaceStrength * 0.58);
+        float hoverVal = hoverSample(sceneUV.xy + tOffset);
+        float h = clamp(hoverVal, 0.0, 1.0);
+        float hSmooth = h * h * (3.0 - 2.0 * h);
+
+        // 平滑演化的随机漂移方向 + 双层域扭曲 _NoiseMap（对应 PhiraiAd _NoiseDirChangeSpeed / _NoiseEvoSpeed）
+        float dirPhase = uUnityTime.y * 0.85;
+        vec2 flowA = vec2(cos(dirPhase), sin(dirPhase * 1.13)) * (uUnityTime.y * 0.14);
+        vec2 flowB = vec2(-sin(dirPhase * 0.77), cos(dirPhase * 0.91)) * (uUnityTime.y * 0.19);
+        vec2 nVec = texture2D(uNoiseTex, noiseUV.xy * 1.15 + flowA).xy - vec2(0.5);
+        float nLayer1 = texture2D(uNoiseTex, noiseUV.xy * 1.65 + nVec * 0.24 + flowB).x;
+        float nLayer2 = texture2D(uNoiseTex, noiseUV.xy * 3.10 - nVec * 0.18 - flowA * 1.3).x;
+        float shaderWave = clamp(nLayer1 * 0.62 + nLayer2 * 0.38, 0.0, 1.0);
+        // 细腻闪烁火花脉动（uSparkTex）
+        float sparkPulse = texture2D(uSparkTex, sparkUV.xy * 0.9 + tOffset * 2.2 + flowB * 0.5).x;
+        // 噪域外部的着色器调制：在连续红光基底上呈现流动暗红/亮红纹路与微弱星火，无硬方格、无白光
+        float outsidePattern = 0.55 + 0.55 * smoothstep(0.22, 0.84, shaderWave) + 0.28 * sparkPulse * hSmooth;
+
+        // 噪域内部（sharpCov=1）：高亮度高浓度红光 + 流动纹路 + 中心亮白核心
+        float insidePattern = 0.78 + 0.32 * shaderWave + 0.22 * sparkPulse;
+        vec3 insideRed = _TouchGlowColor.xyz * (hSmooth * 0.92 * insidePattern);
+        vec3 insideWhite = vec3(1.0, 0.92, 0.92) * (pow(hSmooth, 2.2) * 0.85);
+        vec3 insideTouch = (insideRed + insideWhite) * sharpCov;
+
+        // 移出噪域外（sharpCov=0）：柔和变淡但保留流动/扭曲/微火花着色器质感，纯红系无白色发光
+        vec3 outsideColor = mix(vec3(0.72, 0.04, 0.06), _TouchGlowColor.xyz, smoothstep(0.25, 0.85, shaderWave));
+        vec3 outsideTouch = outsideColor * (pow(hSmooth, 1.25) * 0.36 * outsidePattern) * (1.0 - sharpCov);
+        u_xlat16_8.xyz = insideTouch + outsideTouch;
     } else {
         u_xlat16_8.x = float(0.0);
         u_xlat16_8.y = float(0.0);
@@ -585,13 +512,17 @@ vec4 fullActive() {
     }
     u_xlat16_2.xyz = u_xlat16_2.xzw * vec3(u_xlat16_18) + u_xlat16_3.xyz;
     result.xyz = u_xlat16_8.xyz + u_xlat16_2.xyz;
+    // 噪域外的手指按压红光与边缘外发光按 premultiplied alpha 透出噪域；
+    // 抬高 result.w 至少覆盖 max(r,g,b)，避免单独截断红色通道导致红边发灰/发白。
+    float maxRgb = max(result.x, max(result.y, result.z));
+    result.w = clamp(max(result.w, maxRgb), 0.0, 1.0);
+    result.xyz = clamp(result.xyz, 0.0, 1.0);
     return result;
 
 }
 
 vec2 basePixelUV(vec2 uv) {
-    vec2 size = _EffectRT_TexelSize.zw * 0.5;
-    return (floor(uv * size) + 0.5) / size;
+    return clamp(uv, 0.0, 1.0);
 }
 float composeSample(vec2 uv) { return texture2D(uMasks, basePixelUV(uv)).r; }
 vec2 effectSample(vec2 uv) { return texture2D(uMasks, uv).gb; }
@@ -604,36 +535,34 @@ float hoverSample(vec2 uv) {
     float acc = 0.0;
     for (int i = 0; i < 10; i++) {
         if (i >= _TouchPosCount) { break; }
-        float d = length(p - _TouchPos[i]) / 0.253;
-        acc = max(acc, 1.0 - smoothstep(0.35, 1.0, d));
+        float sc = max(_TouchScale[i], 0.01);
+        float d = length(p - _TouchPos[i]) / (0.253 * sc);
+        acc = max(acc, 1.0 - smoothstep(0.18, 1.0, d));
     }
     return acc;
 }
 vec4 snapshotSample(vec2 uv) {
-    vec2 size = max(floor(_ScreenParams.xy / 3.0), vec2(1.0));
-    uv = (floor(clamp(uv, 0.0, 1.0) * size) + 0.5) / size;
-    return texture2D(uScene, uv);
+    return texture2D(uScene, clamp(uv, 0.0, 1.0));
 }
 void main() {
     // uMasks RGBA=(active Compose, Edge, Glow, disabled Compose).
     // uAuxMasks RGB=(ready-only Normal.r, ready-only Subtract.g, composedDisabled.r),
     // A=hover mask in SCREEN UV, independently of the chart model's flips.
     if (uLayer == 1) {
-        // Ready（激活前 0.5s）：官方走主着色器的 ready 变体 —— 填充/描边/发光/位移全部替换成 0，
-        // 只留 _ShineColor*_ShineBrightness*(0.5*sin(t*_ShineSpeed)+1)*cov（ActiveBlock_program_0.glsl:315-329），
-        // 并且结果再乘一次 cov（同文件 :504）⇒ cov²。alpha=0，配合 (One, OneMinusSrcAlpha) 就是纯加色白光。
         float cov = texture2D(uMasks, basePixelUV(fieldUV)).r;
         if (cov < 1e-4) { discard; }
         float shine = 0.5 * sin(uUnityTime.y * _ShineSpeed) + 1.0;
-        gl_FragColor = vec4(_ShineColor.rgb * _ShineBrightness * shine * cov * cov, 0.0);
+        vec3 shineRgb = _ShineColor.rgb * _ShineBrightness * shine * cov * cov;
+        float shineA = clamp(max(shineRgb.r, max(shineRgb.g, shineRgb.b)), 0.0, 1.0);
+        gl_FragColor = vec4(shineRgb, shineA);
         return;
     }
     if (uLayer == 0) {
-        // disabled 遮罩同时写进了 R 与 A 两个通道（见 index.ts buildNoiseGroup 的 alphaChannel 分支），
-        // 取 max 以免不同浏览器对 canvas→texture 的 alpha（预乘）处理差异导致整块消失。
         vec4 disabledTexel = texture2D(uMasks, basePixelUV(fieldUV));
         float disabledMask = max(disabledTexel.r, disabledTexel.a);
-        gl_FragColor = disabledColor(disabledMask) * color;
+        vec4 dc = disabledColor(disabledMask) * color;
+        dc.a = max(dc.a, clamp(max(dc.r, max(dc.g, dc.b)), 0.0, 1.0));
+        gl_FragColor = dc;
     } else {
         gl_FragColor = fullActive() * color;
     }

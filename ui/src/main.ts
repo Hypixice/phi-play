@@ -22,6 +22,7 @@ import { chapters, coverFor, placeholderCover, type Chapter } from './chapters';
 import { importChartFile, regenerateCover } from './chart-import';
 import { SettingsHitTest } from './hit-test';
 import { openChapterMenu, openManager, phiAlert, promptText } from './menu';
+import { openChartMarket } from './market';
 import {
   clearCustomPack,
   currentPackLabel,
@@ -65,6 +66,9 @@ interface PhigrosUiBridge {
   setAccountStats(stats: Array<{ key: string; clear: string; fc: string; phi: string }>): void;
   setUserInfo(info: { name?: string; rks?: number | string; challenge?: number | string; avatar?: string | null }): void;
   onPlayStart(cb: (song: UiSong, diff: { key: string; level: string }, mods: Record<string, unknown>, settings: Record<string, unknown>) => void): void;
+  onChallengeStart?(cb: (picks: Array<{ song: UiSong; diffKey: string; level: string }>, settings: Record<string, unknown>) => void): void;
+  startChallengeStage?(song: UiSong, diffKey: string, label: string): void;
+  returnToSongSelect?(): void;
   onSongFocus(cb: (song: UiSong | undefined) => void): void;
   /** settled = false 表示界面已切换但 #scene-loading 黑幕还没揭开 */
   onViewChange(cb: (view: string, settled: boolean) => void): void;
@@ -94,6 +98,7 @@ declare global {
     PhigrosUI: PhigrosUiBridge;
     __phiGradeIcon?: (grade: string) => string;
     __phiChapterMenu?: () => void;
+    __phiOpenMarket?: () => void;
     __phiUseEngine?: boolean;
   }
 }
@@ -110,6 +115,19 @@ let hitTest: SettingsHitTest | null = null;
 let currentView = 'studio';
 let currentSettingsTab = 'play';
 let viewSettled = true;
+
+interface ChallengePick {
+  song: UiSong;
+  diffKey: string;
+  level: string;
+}
+interface ActiveChallenge {
+  picks: ChallengePick[];
+  index: number;
+  settings: Record<string, unknown>;
+  results: Array<{ title: string; diffKey: string; level: string; score: number; acc: number; grade: string }>;
+}
+let activeChallenge: ActiveChallenge | null = null;
 
 function toSong(chart: StoredChart, validChapIds: Set<string>, fallbackChapId: string): UiSong {
   const diffs: UiSong['diffs'] = {};
@@ -283,7 +301,13 @@ async function refreshAll(): Promise<void> {
     };
   });
 
-  ui.setChapters(uiChapters);
+  const hubChapter: UiChapter = {
+    id: '__hub',
+    title: 'biligros',
+    cover: list.length > 0 ? coverFor(list[0]) : placeholderCover('biligros'),
+    stats: statsOf(list)
+  };
+  ui.setChapters([hubChapter, ...uiChapters]);
   ui.setSongs(list.map(c => toSong(c, validChapIds, fallbackChapId)));
   ui.setAccountStats(buildAccountDiffStats(list));
 
@@ -292,7 +316,7 @@ async function refreshAll(): Promise<void> {
   ui.setUserInfo({
     name: profile?.name ?? 'biligros',
     rks: rks.toFixed(2),
-    challenge: Number(challengeValue(scores).toFixed(1)),
+    challenge: profile?.challenge ?? 0,
     avatar: await resolveAvatar(profile?.avatar ?? null)
   });
 }
@@ -327,7 +351,8 @@ function bindImport(): void {
     const files = Array.from(input.files ?? []);
     if (files.length === 0) return;
     importing = true;
-    const targetChapId = ui.getActiveChapter()?.id ?? chapterList[0]?.id ?? 'local';
+    const activeChapId = ui.getActiveChapter()?.id;
+    const targetChapId = (activeChapId && activeChapId !== '__hub') ? activeChapId : (chapterList[0]?.id ?? 'local');
     void (async () => {
       let ok = 0;
       const errors: string[] = [];
@@ -363,6 +388,26 @@ function bindImport(): void {
       }
     })();
   });
+
+  window.__phiOpenMarket = () => {
+    openChartMarket({
+      getImportedNames: () => new Set(Array.from(charts.values()).map(c => c.fileName)),
+      onImportFile: async file => {
+        const targetChapId = chapterList[0]?.id ?? 'local';
+        const chart = await importChartFile(file);
+        const existing = Array.from(charts.values()).find(item => item.fileName === chart.fileName);
+        if (existing != null) {
+          chart.id = existing.id;
+          chart.chapterId = existing.chapterId ?? targetChapId;
+        } else {
+          chart.chapterId = targetChapId;
+        }
+        await storage.putChart(chart);
+        await refreshAll();
+      },
+      onToast: toast
+    });
+  };
 
   window.__phiChapterMenu = () => {
     const anchor = document.getElementById('btn-import');
@@ -444,6 +489,24 @@ function syncHitTest(): void {
   }
 }
 
+function readNoiseModConfig(): { enabled: boolean; mechanic: boolean; precise: boolean; noDistortion: boolean; lowPerf: boolean } {
+  const defaults = { enabled: true, mechanic: true, precise: false, noDistortion: false, lowPerf: false };
+  try {
+    const raw = localStorage.getItem('biligros-noise-mod');
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    return {
+      enabled: parsed.enabled !== false,
+      mechanic: parsed.mechanic !== false,
+      precise: parsed.precise === true,
+      noDistortion: parsed.noDistortion === true,
+      lowPerf: parsed.lowPerf === true,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
 async function startPlay(song: UiSong, diffKey: string, incoming: Record<string, unknown> = {}, mods: Record<string, unknown> = {}): Promise<void> {
   const chart = charts.get(song.id);
   if (chart == null) {
@@ -477,6 +540,7 @@ async function startPlay(song: UiSong, diffKey: string, incoming: Record<string,
     musicVolume: num('bgmvol', 100) / 100,
     soundVolume: settings.hitsound === false ? 0 : 1,
     devMode: devEnabled,
+    noiseConfig: readNoiseModConfig(),
     onPauseState: paused => ui.syncPaused(paused),
     devParams: { particleSize: devParams.particleSize, particleSpread: devParams.particleSpread },
     onPlayable: () => ui.finishChartLoading(),
@@ -526,6 +590,56 @@ async function finishPlay(song: UiSong, diffKey: string, result: PlayResult, mod
   }
   player?.destroy();
   player = null;
+
+  // 课题模式 3 首连打流程
+  if (activeChallenge != null) {
+    const ch = activeChallenge;
+    ch.results.push({
+      title: song.title,
+      diffKey,
+      level,
+      score: result.score,
+      acc: result.acc,
+      grade
+    });
+    if (ch.index + 1 < ch.picks.length) {
+      ch.index += 1;
+      const next = ch.picks[ch.index];
+      ui.startChallengeStage?.(next.song, next.diffKey, `课题模式 ${ch.index + 1} / ${ch.picks.length}`);
+      void startPlay(next.song, next.diffKey, ch.settings, { autoplay: false, mirror: false, practice: false });
+      return;
+    }
+    // 全部 3 首打完：按 Phigros 课题模式规则汇总总分（最高 3,000,000）并评定段位头衔
+    activeChallenge = null;
+    const totalScore = ch.results.reduce((sum, item) => sum + item.score, 0);
+    const totalLevel = ch.results.reduce((sum, item) => sum + Math.max(0, Math.floor(parseFloat(item.level) || 0)), 0);
+    const tier = totalScore >= 2940000 ? 5
+      : totalScore >= 2850000 ? 4
+      : totalScore >= 2700000 ? 3
+      : totalScore >= 2550000 ? 2
+      : totalScore >= 2400000 ? 1
+      : 0;
+    const tierNames = ['挑战失败', '绿段位', '蓝段位', '红段位', '金段位', '彩段位'];
+    const code = tier > 0 ? tier * 100 + Math.min(99, totalLevel) : 0;
+    if (code > 0) {
+      const existing = await storage.getProfile();
+      if (code > (existing?.challenge ?? 0)) {
+        await storage.putProfile({
+          key: 'main',
+          name: existing?.name ?? 'biligros',
+          avatar: existing?.avatar ?? null,
+          challenge: code
+        });
+      }
+    }
+    await refreshAll();
+    const lines = ch.results.map((r, i) => `${i + 1}. ${r.title} [${r.diffKey} Lv.${r.level}]  ${String(r.score).padStart(7, '0')} (${r.acc.toFixed(2)}%)`);
+    const badgeLine = tier > 0 ? `获得课题头衔：${tierNames[tier]} ${totalLevel}` : '未达到 2,400,000 分，课题挑战失败';
+    ui.returnToSongSelect?.();
+    await phiAlert('课题模式结算', `${lines.join('\n')}\n\n总分：${totalScore} / 3000000\n${badgeLine}`);
+    return;
+  }
+
   await refreshAll();
   ui.showResult({
     score: result.score,
@@ -584,6 +698,7 @@ function bindButtonSounds(): void {
     '.mod-tab',
     '.set-tab',
     '.set-mod-card[data-set-mod]',
+    '.set-mod-card[data-noise-mod]',
     '.set-link-row',
     '.set-step-btn',
     '.set-track',
@@ -865,7 +980,20 @@ function boot(): void {
   });
 
   ui.onPlayStart((song, diff, mods, incoming) => {
+    activeChallenge = null;
     void startPlay(song, diff.key, incoming ?? {}, mods ?? {});
+  });
+
+  ui.onChallengeStart?.((picks, incoming) => {
+    if (!Array.isArray(picks) || picks.length < 3) return;
+    activeChallenge = {
+      picks: picks.slice(0, 3),
+      index: 0,
+      settings: incoming ?? {},
+      results: []
+    };
+    const first = activeChallenge.picks[0];
+    void startPlay(first.song, first.diffKey, activeChallenge.settings, { autoplay: false, mirror: false, practice: false });
   });
 
   ui.onSongFocus(song => {
@@ -932,6 +1060,7 @@ function boot(): void {
   });
 
   ui.onQuit(() => {
+    activeChallenge = null;
     player?.destroy();
     player = null;
   });

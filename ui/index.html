@@ -1,8 +1,24 @@
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark only" />
+  <meta name="supported-color-schemes" content="dark only" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="biligros" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <title>biligros</title>
+  <style>
+    @font-face {
+      font-family: 'Phigros UI';
+      src: url('./fonts/Phigros.woff2') format('woff2');
+      font-display: swap;
+    }
+  </style>
   <link rel="stylesheet" href="/src/design.css" />
 </head>
 <body>
@@ -63,6 +79,7 @@
   <section id="view-title" class="boot-screen">
     <div id="title-logo-text" class="title-logo">biligros</div>
     <div class="title-tap" id="title-tap-text">点击屏幕开始</div>
+    <div class="title-version" id="title-version">Version: 4.0.1-Web</div>
   </section>
 
   <!-- 标题页闪屏：课题模式 8s 出画面 / 提前点击时用 -->
@@ -187,6 +204,21 @@
       <div id="song-cover-frame">
         <div id="cover-layer-a" class="cover-wipe-layer"><img id="cover-img-a" alt="cover"/></div>
         <div id="cover-layer-b" class="cover-wipe-layer"><img id="cover-img-b" alt="cover"/></div>
+        <!-- 课题模式选曲槽位（参考 p3）：选满 3 首不同谱面连打结算 -->
+        <div class="ch-pick-tray" id="ch-pick-tray">
+          <button class="ch-pick-undo" id="btn-ch-undo" type="button" title="撤销上一首">
+            <svg viewBox="0 0 24 24"><polyline points="9,7 4,12 9,17"/><path d="M4,12 H15 A4.5,4.5 0 0,1 15,21 H11"/></svg>
+            <span>UNDO</span>
+          </button>
+          <div class="ch-pick-slot" data-slot="0"><span class="ch-pick-slot-lbl">1st</span></div>
+          <div class="ch-pick-slot" data-slot="1"><span class="ch-pick-slot-lbl">2nd</span></div>
+          <div class="ch-pick-slot" data-slot="2"><span class="ch-pick-slot-lbl">3rd</span></div>
+        </div>
+      </div>
+
+      <div class="ch-pick-bar" id="ch-pick-bar">
+        <div class="ch-pick-diffs" id="ch-pick-diffs"></div>
+        <button class="ch-pick-select" id="btn-ch-select" type="button"><span>Select</span></button>
       </div>
 
       <div class="preview-score-row">
@@ -324,6 +356,7 @@
       <button class="set-tab active" data-tab="play" data-idx="0"><span>游玩</span></button>
       <button class="set-tab" data-tab="account" data-idx="1"><span>账号与统计</span></button>
       <button class="set-tab" data-tab="other" data-idx="2"><span>其他</span></button>
+      <button class="set-tab" data-tab="mod" data-idx="3"><span>Mod</span></button>
     </div>
 
     <!-- TAB 1: 游玩 -->
@@ -512,6 +545,78 @@
           <div class="set-copyright">
             <div>Powered by Sim-Phi &amp; Hypixice Studio</div>
             <div>biligros Web Player</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: Mod（噪域 / PhiraiAd 选项） -->
+    <div class="set-panel" id="set-panel-mod">
+      <div class="set-mod-wrap">
+        <div class="set-mod-section-title"><span>噪域（Noise Area）设置</span></div>
+
+        <div class="set-mod-card" data-noise-mod="enabled">
+          <div class="set-mod-info">
+            <strong>启用噪域</strong>
+            <small>开启或关闭谱面中的噪域渲染与机制（关闭后按普通谱面游玩）</small>
+          </div>
+          <div class="set-switch on">
+            <div class="set-switch-check">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4,13 9,18 20,6"/></svg>
+            </div>
+            <div class="set-switch-knob"></div>
+          </div>
+        </div>
+
+        <div class="set-mod-card" data-noise-mod="mechanic">
+          <div class="set-mod-info">
+            <strong>噪域触摸拦截</strong>
+            <small>开启后在噪域内按下会被拦截并触发按压光晕；关闭则仅保留视觉效果</small>
+          </div>
+          <div class="set-switch on">
+            <div class="set-switch-check">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4,13 9,18 20,6"/></svg>
+            </div>
+            <div class="set-switch-knob"></div>
+          </div>
+        </div>
+
+        <div class="set-mod-card" data-noise-mod="precise">
+          <div class="set-mod-info">
+            <strong>精准边缘</strong>
+            <small>关闭噪域边缘位移撕裂效果，精确显示真实判定边界</small>
+          </div>
+          <div class="set-switch">
+            <div class="set-switch-check">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4,13 9,18 20,6"/></svg>
+            </div>
+            <div class="set-switch-knob"></div>
+          </div>
+        </div>
+
+        <div class="set-mod-card" data-noise-mod="noDistortion">
+          <div class="set-mod-info">
+            <strong>关闭画面畸变</strong>
+            <small>移除噪域内背景与音符的像素化扭曲，仅保留红雾与边框</small>
+          </div>
+          <div class="set-switch">
+            <div class="set-switch-check">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4,13 9,18 20,6"/></svg>
+            </div>
+            <div class="set-switch-knob"></div>
+          </div>
+        </div>
+
+        <div class="set-mod-card" data-noise-mod="lowPerf">
+          <div class="set-mod-info">
+            <strong>低性能模式</strong>
+            <small>跳过重型 WebGL 着色器，改用轻量半透明红块与细边框渲染</small>
+          </div>
+          <div class="set-switch">
+            <div class="set-switch-check">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="4,13 9,18 20,6"/></svg>
+            </div>
+            <div class="set-switch-knob"></div>
           </div>
         </div>
       </div>

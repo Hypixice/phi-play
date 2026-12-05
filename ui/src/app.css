@@ -151,9 +151,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 3.4vh;
-  height: 3.4vh;
-  margin-right: 0.85vw;
+  width: 4.8vh;
+  height: 4.8vh;
+  margin-right: 1.1vw;
 }
 
 .song-row-grade .grade-svg {
@@ -162,27 +162,38 @@
   object-fit: contain;
 }
 
+.song-row-diff .lvl-num {
+  font-size: 3.0vh !important;
+}
+
 .score-bar-inner {
   background: transparent !important;
   align-items: center !important;
+  gap: 10px !important;
 }
 
-.score-val,
-.score-acc {
+.score-val {
+  font-size: 3.6vh !important;
   line-height: 1;
+  letter-spacing: 0.03em;
 }
 
 .score-acc {
-  transform: translateY(0.35vh);
+  font-size: 1.55vh !important;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.84);
+  transform: translateY(0.55vh);
 }
 
 .score-grade {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 6.0vh;
-  min-width: 4.4vh;
-  margin-left: 8px;
+  height: 8.4vh;
+  min-width: 6.0vh;
+  margin-left: 12px;
+  position: relative;
+  z-index: 3;
 }
 
 .score-grade .grade-svg,
@@ -192,12 +203,14 @@
   object-fit: contain;
 }
 
-/* ------------------------------------------------------------------ 字体 */
+/* ------------------------------------------------------------------ 字体与深色模式锁定 */
 
-@font-face {
-  font-family: 'Phigros UI';
-  src: url('/fonts/Phigros.woff2') format('woff2');
-  font-display: swap;
+/* 声明原生深色主题，阻止 Edge「让网页显示为深色」等浏览器强行反色把白色按钮压黑 */
+:root,
+html,
+body {
+  color-scheme: dark only;
+  forced-color-adjust: none;
 }
 
 body,
@@ -215,10 +228,59 @@ textarea,
   height: 7.4vh !important;
 }
 
-/* 课题徽章暂不显示，保留右侧黑底统计列承载右下角白色斜切 RKS 条 */
-.up-challenge-wrap,
-#up-challenge {
+/* 课题徽章：获得课题段位后显示在 RKS 上方（参考 p3 右上角） */
+.up-challenge-wrap {
   display: none !important;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  flex: 1;
+  padding-right: 0.4vh;
+}
+
+.up-challenge-wrap.has-badge {
+  display: flex !important;
+}
+
+#up-challenge {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  min-width: 5.6vh;
+  height: 2.8vh;
+  padding: 0 0.8vh;
+  font-size: 2.15vh;
+  font-weight: 500;
+  color: #ffffff;
+  letter-spacing: 0.04em;
+  border-left: 2.5px solid #4ade80;
+  border-right: 2.5px solid #4ade80;
+  background: linear-gradient(90deg, rgba(74, 222, 128, 0.22), rgba(74, 222, 128, 0.06) 50%, rgba(74, 222, 128, 0.22));
+  text-shadow: 0 0 10px rgba(74, 222, 128, 0.75);
+}
+
+#up-challenge.tier-2 {
+  border-color: #38bdf8;
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.24), rgba(56, 189, 248, 0.06) 50%, rgba(56, 189, 248, 0.24));
+  text-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+}
+
+#up-challenge.tier-3 {
+  border-color: #f87171;
+  background: linear-gradient(90deg, rgba(248, 113, 113, 0.25), rgba(248, 113, 113, 0.06) 50%, rgba(248, 113, 113, 0.25));
+  text-shadow: 0 0 10px rgba(248, 113, 113, 0.8);
+}
+
+#up-challenge.tier-4 {
+  border-color: #facc15;
+  background: linear-gradient(90deg, rgba(250, 204, 21, 0.26), rgba(250, 204, 21, 0.08) 50%, rgba(250, 204, 21, 0.26));
+  text-shadow: 0 0 12px rgba(250, 204, 21, 0.88);
+}
+
+#up-challenge.tier-5 {
+  border-color: #e0f2fe;
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.34), rgba(192, 132, 252, 0.26), rgba(250, 204, 21, 0.32));
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.95), 0 0 22px rgba(125, 211, 252, 0.85);
 }
 
 .up-stats-col {
@@ -246,34 +308,37 @@ textarea,
   box-shadow: inset 2.2vh 0 1.4vh -1.0vh rgba(0, 0, 0, 0.36) !important;
 }
 
-/* --------------------------- 选曲界面透明度：按用户反馈整体再压深一档 */
+/* --------------------------- 选曲界面透明度与字号（严格对齐官方截图 p1） */
 
 .song-left-backdrop {
-  background: rgba(0, 0, 0, 0.44) !important;
-  box-shadow: 0 0 28px rgba(0, 0, 0, 0.16) !important;
+  background: rgba(0, 0, 0, 0.22) !important;
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.12) !important;
 }
 
 .song-toolbar {
-  background: rgba(0, 0, 0, 0.6) !important;
-  /* 只留一层柔和投影；原来的 0 模糊描边会被看成「第二块背景」 */
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38) !important;
+  background: rgba(0, 0, 0, 0.46) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
 }
 
 .focus-dark-bg {
-  background: rgba(0, 0, 0, 0.66) !important;
-  /* 大半径外扩的柔和阴影，取代原来那条硬边 */
+  background: rgba(0, 0, 0, 0.62) !important;
   box-shadow:
-    0 0 34px 6px rgba(0, 0, 0, 0.36),
-    0 14px 54px 10px rgba(0, 0, 0, 0.46) !important;
+    0 0 28px 4px rgba(0, 0, 0, 0.28),
+    0 12px 42px 8px rgba(0, 0, 0, 0.36) !important;
+}
+
+.focus-diff-inner .lvl-num {
+  font-size: 3.4vh !important;
 }
 
 .score-bar {
-  background: rgba(0, 0, 0, 0.62) !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.26) !important;
+  background: rgba(0, 0, 0, 0.42) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2) !important;
+  overflow: visible !important;
 }
 
 .mod-tab {
-  background: rgba(0, 0, 0, 0.52) !important;
+  background: rgba(0, 0, 0, 0.36) !important;
   border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
@@ -289,32 +354,62 @@ textarea,
   stroke: #0b0d11 !important;
 }
 
-/* ---------------------------------------------------- 标题页发光 */
+/* ---------------------------------------------------- 标题页发光与亮度 */
 
 #view-title {
-  background: rgba(0, 0, 0, 0.28) !important;
+  background: rgba(0, 0, 0, 0.06) !important;
+}
+
+/* 标题页背景亮度适中（略压暗一档，保持层次感） */
+body.is-title-view .bg-layer {
+  filter: blur(10px) brightness(0.72);
+}
+
+body.is-title-view.no-canvas-blur .bg-layer {
+  filter: blur(22px) brightness(0.72) !important;
+}
+
+body.is-title-view .bg-vignette {
+  opacity: 0.62;
 }
 
 #title-logo-text.title-logo {
   font-weight: 300;
   letter-spacing: 0.085em;
   color: #eef8ff;
+  /* 蓝色外发光 + 底部一层适度加深的投影 */
   text-shadow:
+    0 7px 18px rgba(0, 0, 0, 0.68),
     0 0 14px rgba(135, 214, 255, 0.96),
     0 0 36px rgba(56, 174, 255, 0.86),
     0 0 78px rgba(24, 134, 255, 0.62),
     0 0 132px rgba(14, 98, 238, 0.36) !important;
 }
 
+#view-title .title-version {
+  position: absolute !important;
+  left: 0;
+  right: 0;
+  bottom: 3.4vh;
+  text-align: center;
+  z-index: 2;
+  font-size: clamp(11px, 1.55vh, 15px);
+  font-weight: 300;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.54);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
 .title-tap {
-  color: #eef8ff !important;
+  color: #ffffff !important;
   font-size: 16px !important;
   letter-spacing: 0.34em !important;
   text-shadow:
-    0 0 12px rgba(135, 214, 255, 0.95),
-    0 0 28px rgba(56, 174, 255, 0.82),
-    0 0 58px rgba(24, 134, 255, 0.56),
-    0 0 96px rgba(14, 98, 238, 0.32) !important;
+    0 0 10px rgba(255, 255, 255, 0.96),
+    0 0 24px rgba(255, 255, 255, 0.72),
+    0 0 48px rgba(255, 255, 255, 0.42),
+    0 2px 8px rgba(0, 0, 0, 0.36) !important;
 }
 
 /* ---------------------------------------------------- 结算页排版（对齐原版 p9） */
@@ -358,8 +453,9 @@ textarea,
   inset: 0;
   background-size: cover;
   background-position: center;
-  filter: blur(22px) brightness(0.32);
-  transform: scale(1.12);
+  /* 与 #cl-curtain 终态及游玩背景设定明度（--bg-brightness）保持一致 */
+  filter: blur(42px) brightness(var(--bg-brightness, 0.54));
+  transform: scale(1.18);
   pointer-events: none;
 }
 
@@ -396,9 +492,36 @@ textarea,
 /* 曾经用过 nth-child 阶梯 margin-left 让左边缘贴 -14° 斜线，副作用是每张卡
    宽度递减、右边缘缩成台阶，用户反馈「卡片右侧没斜着」。改回统一满宽，
    右边缘就是同一条斜切边。 */
+.set-mod-wrap {
+  top: 13.5vh !important;
+  max-height: 78vh;
+  overflow-y: auto;
+  padding: 0.6vh 2.2vh 2.4vh;
+  gap: 1.5vh !important;
+}
+
+.set-mod-section-title {
+  font-size: 1.85vh;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.78);
+  padding: 0 0 0.4vh 1.2vh;
+  border-left: 0.35vh solid rgba(255, 92, 92, 0.9);
+  transform: skewX(var(--slant));
+}
+
+.set-mod-section-title span {
+  display: inline-block;
+  transform: skewX(var(--unslant));
+}
+
 .set-mod-wrap .set-mod-card {
   margin-left: 0 !important;
   width: 100% !important;
+  height: auto !important;
+  min-height: 8.2vh;
+  padding: 1.3vh 3.2vh !important;
+  flex-shrink: 0;
+  cursor: pointer;
 }
 
 /* 父级 .set-mod-card 已经带 skewX(-14deg)，内部开关不能二次叠加斜切 */
@@ -449,6 +572,29 @@ textarea,
 }
 
 /* ------------------------------------ 谱面加载 → 演奏的无缝衔接 */
+
+/* 谱面加载幕布：用纯合成层暗幕 ::after 从极暗（0.94）平滑淡出到 0，彻底消除 filter 亮度跳变 */
+#cl-curtain {
+  filter: blur(22px) brightness(var(--bg-brightness, 0.54)) !important;
+}
+
+#cl-curtain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #000000;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#cl-curtain.wiping::after {
+  animation: cl-curtain-brighten 1350ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
+}
+
+@keyframes cl-curtain-brighten {
+  0% { opacity: 0.94; }
+  100% { opacity: 0; }
+}
 
 #chart-loading.to-play {
   pointer-events: none !important;
@@ -538,43 +684,99 @@ textarea,
   font-size: 12px;
 }
 
-/* 课题模式闪屏：单段连续、从内向外减弱的加法混合白光淡化 */
+/* 非课题模式彻底隐藏闪白层，避免任何残留 */
+body:not(.challenge-mode) #title-flash {
+  display: none !important;
+  opacity: 0 !important;
+  animation: none !important;
+}
+
+/* 课题模式进标题页：直接对画面与标题施加真实过曝高光 + 光学失焦对焦，彻底避免叠灰层 */
+body.challenge-mode.challenge-reveal #bg-boot-mask {
+  transition: none !important;
+  opacity: 0 !important;
+}
+
+body.challenge-mode.challenge-reveal #bg-stage,
+body.challenge-mode.challenge-reveal #bg-particles,
+body.challenge-mode.challenge-reveal #view-title {
+  animation: challenge-lens-bloom 1500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes challenge-lens-bloom {
+  from {
+    filter: blur(20px) brightness(2.4) saturate(1.12);
+  }
+  to {
+    filter: blur(0px) brightness(1) saturate(1);
+  }
+}
+
+/* 辅助极淡冷白光晕（纯 screen，与模糊几乎同步利落收尾，模糊仅晚 150ms 归零） */
 #title-flash {
   position: fixed;
-  inset: -12%;
+  inset: 0;
   z-index: 9700;
   pointer-events: none;
   background: radial-gradient(
     circle at 50% 48%,
-    rgba(255, 255, 255, 0.72) 0%,
-    rgba(246, 252, 255, 0.94) 44%,
-    rgba(226, 245, 255, 1) 78%,
-    rgba(205, 236, 255, 0.96) 100%
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(195, 232, 255, 0.24) 48%,
+    rgba(120, 195, 255, 0) 88%
   );
   mix-blend-mode: screen;
   opacity: 0;
-  transform: scale(0.92);
   will-change: opacity, transform;
 }
 
 #title-flash.burst {
-  animation: title-flash-burst 1650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: title-flash-burst 1350ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes title-flash-burst {
   from {
-    opacity: 1;
-    transform: scale(0.92);
+    opacity: 0.9;
+    transform: scale(0.94);
   }
   to {
     opacity: 0;
-    transform: scale(1.82);
+    transform: scale(1.18);
   }
+}
+
+/* 仅课题模式下的「点击屏幕开始」页叠加模拟老屏幕 CRT 半透明细线（参考 p1） */
+body.challenge-mode #view-title.active::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.24) 0px,
+    rgba(0, 0, 0, 0.24) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+body.challenge-mode #view-title > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* 旧版 iOS Safari 不支持 Canvas 2D ctx.filter 时自动回退到 CSS 高斯模糊 */
+body.no-canvas-blur .bg-layer {
+  filter: blur(22px) brightness(var(--bg-brightness)) !important;
+}
+
+body.no-canvas-blur .chapter-cover-inner .ch-cover-blur {
+  filter: blur(11px) brightness(0.78) !important;
 }
 
 /* 仅当 #bg-particles 处于 .visible 状态（非设置页/演奏页）时显示扫描线 */
 #bg-particles.visible.is-scan {
-  opacity: 0.74;
+  opacity: 0.92;
 }
 
 /* Phigros 风格模态对话框（替代浏览器原生 alert / confirm / prompt） */
@@ -596,13 +798,25 @@ textarea,
 }
 
 .phi-dialog {
-  width: min(460px, 88vw);
-  background: rgba(12, 16, 24, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 22px 64px rgba(0, 0, 0, 0.72), 0 0 28px rgba(56, 174, 255, 0.12);
+  width: min(500px, 90vw);
+  background: rgba(12, 16, 24, 0.96);
+  border-top: 2px solid rgba(110, 206, 255, 0.55);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 22px 64px rgba(0, 0, 0, 0.76);
+  clip-path: polygon(26px 0, 100% 0, calc(100% - 26px) 100%, 0 100%);
+  padding: 0 22px;
   transform: translateY(10px) scale(0.98);
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
   overflow: hidden;
+}
+
+/* 通用模态窗与用户协议弹窗同步改为 Phigros 斜切平行四边形 */
+.modal-panel,
+.agree-card {
+  clip-path: polygon(26px 0, 100% 0, calc(100% - 26px) 100%, 0 100%);
+  padding-left: 42px !important;
+  padding-right: 42px !important;
+  border-top: 2px solid rgba(110, 206, 255, 0.5) !important;
 }
 
 .phi-dialog-backdrop.open .phi-dialog {
@@ -782,4 +996,672 @@ textarea,
   color: #fff !important;
   font-weight: 600;
   letter-spacing: 0.02em;
+}
+
+/* ------------------------------------ biligros 章节总览卡（参考 p3 官方布局） */
+.chapter-card--hub .ch-bottom-bar {
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 2.4vh 2.8vh 2.4vh 3.2vh;
+  gap: 2.2vh;
+}
+
+.ch-hub-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 37vh;
+  flex-shrink: 0;
+}
+
+.ch-hub-row {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  height: 9.2vh;
+}
+
+.ch-hub-btn {
+  flex: 1;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  color: #14161b;
+  border: 0;
+  font-size: 2.25vh;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+  transition: background 180ms ease;
+}
+
+.ch-hub-btn--challenge {
+  flex: 0 0 auto;
+  width: 100%;
+  height: 9.2vh;
+}
+
+/* 未开启课题模式时隐藏总览卡片上的「课题模式」按钮 */
+body:not(.challenge-mode) .ch-hub-btn--challenge {
+  display: none !important;
+}
+
+.ch-hub-btn:hover {
+  background: rgba(255, 255, 255, 1);
+}
+
+.ch-hub-btn span {
+  display: inline-block;
+  transform: skewX(var(--unslant, 14deg));
+}
+
+.ch-hub-btn--market {
+  background: rgba(242, 248, 255, 0.74);
+  color: #14161b;
+}
+
+.ch-hub-btn--market:hover {
+  background: rgba(255, 255, 255, 1);
+}
+
+/* ------------------------------------ 课题模式选曲 UI（参考 p3） */
+.ch-pick-tray {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 11.5vh;
+  z-index: 6;
+  display: none;
+  align-items: stretch;
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(6px);
+}
+
+#view-song.challenge-pick .ch-pick-tray {
+  display: flex;
+}
+
+#view-song.challenge-pick .preview-score-row,
+#view-song.challenge-pick .preview-mods-row {
+  display: none !important;
+}
+
+.ch-pick-undo {
+  width: 8.6vh;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4vh;
+  font-size: 1.25vh;
+  letter-spacing: 0.06em;
+  transition: background 140ms ease;
+}
+
+.ch-pick-undo:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.ch-pick-undo svg {
+  width: 2.6vh;
+  height: 2.6vh;
+  stroke: #ffffff;
+  stroke-width: 1.8;
+  fill: none;
+  transform: skewX(var(--unslant, 14deg));
+}
+
+.ch-pick-undo span {
+  transform: skewX(var(--unslant, 14deg));
+}
+
+.ch-pick-slot {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(8, 10, 14, 0.72);
+}
+
+.ch-pick-slot-lbl {
+  font-size: 2.1vh;
+  color: rgba(255, 255, 255, 0.85);
+  letter-spacing: 0.05em;
+  transform: skewX(var(--unslant, 14deg));
+}
+
+.ch-pick-slot img {
+  position: absolute;
+  top: -12%;
+  left: -16%;
+  width: 132%;
+  height: 124%;
+  object-fit: cover;
+  transform: skewX(var(--unslant, 14deg));
+}
+
+.ch-pick-slot-lv {
+  position: absolute;
+  right: 0.5vh;
+  bottom: 0;
+  min-width: 4.2vh;
+  height: 3.1vh;
+  padding: 0 0.7vh;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 1.8vh;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+
+.ch-pick-slot-lv span {
+  transform: skewX(var(--unslant, 14deg));
+}
+
+.ch-pick-bar {
+  display: none;
+  align-items: stretch;
+  justify-content: space-between;
+  width: 100%;
+  height: 6.4vh;
+  margin-top: 2vh;
+  /* 与 .preview-score-row 完全一致的斜边左移补偿，对齐曲绘斜边 */
+  transform: translateX(calc(-1 * (22vh + 2vh + 3.2vh) * var(--tan14))) skewX(var(--slant, -14deg));
+  background: rgba(0, 0, 0, 0.62);
+}
+
+#view-song.challenge-pick .ch-pick-bar {
+  display: flex;
+}
+
+.ch-pick-diffs {
+  display: flex;
+  align-items: stretch;
+  background: #ffffff;
+}
+
+.ch-pick-diff-btn {
+  min-width: 6.2vh;
+  padding: 0 1.2vh;
+  border: 0;
+  background: transparent;
+  color: #14161b;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.ch-pick-diff-btn.active {
+  background: #14161b;
+  color: #ffffff;
+}
+
+.ch-pick-diff-btn strong,
+.ch-pick-diff-btn small {
+  display: block;
+  transform: skewX(var(--unslant, 14deg));
+}
+
+.ch-pick-diff-btn strong {
+  font-size: 2.0vh;
+  font-weight: 500;
+}
+
+.ch-pick-diff-btn small {
+  font-size: 1.05vh;
+  opacity: 0.78;
+}
+
+.ch-pick-select {
+  min-width: 13.5vh;
+  padding: 0 2.4vh;
+  border: 0;
+  background: #ffffff;
+  color: #111318;
+  font-size: 2.0vh;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.ch-pick-select:hover {
+  background: #e0f2fe;
+}
+
+.ch-pick-select span {
+  display: inline-block;
+  transform: skewX(var(--unslant, 14deg));
+}
+
+#view-song.challenge-pick #btn-start-play.is-disabled {
+  opacity: 0.36;
+  pointer-events: auto;
+}
+
+/* ------------------------------------ 设置页滑块触屏优化 */
+.set-track {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+.set-track-hit {
+  position: absolute;
+  top: -16px;
+  bottom: -16px;
+  left: -8px;
+  right: -8px;
+  touch-action: none;
+  cursor: pointer;
+  z-index: 3;
+}
+
+/* ------------------------------------ 谱面市场（Phira 社区市场） */
+.phi-market-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10500;
+  background: rgba(4, 8, 14, 0.76);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.phi-market-backdrop.open {
+  opacity: 1;
+}
+
+.phi-market {
+  width: min(1120px, 94vw);
+  height: min(760px, 88vh);
+  background: rgba(10, 14, 22, 0.96);
+  border-top: 2px solid rgba(100, 200, 255, 0.6);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.phi-market__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 22px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.phi-market__title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.phi-market__title {
+  font-size: 19px;
+  font-weight: 500;
+  color: #ffffff;
+  letter-spacing: 0.08em;
+}
+
+.phi-market__sub {
+  font-size: 12px;
+  color: rgba(160, 215, 255, 0.72);
+  letter-spacing: 0.08em;
+}
+
+.phi-market__head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.phi-market__close {
+  width: 32px;
+  height: 32px;
+  background: transparent;
+  border: 0;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.phi-market__close:hover {
+  color: #ffffff;
+}
+
+.phi-market__api-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 22px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex-wrap: wrap;
+}
+
+.phi-market__api-bar[hidden] {
+  display: none;
+}
+
+.phi-market__api-lbl {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.74);
+}
+
+.phi-market__api-input {
+  flex: 1;
+  min-width: 220px;
+  height: 30px;
+  padding: 0 10px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-size: 13px;
+  outline: none;
+}
+
+.phi-market__api-input:focus {
+  border-color: #58c4ff;
+}
+
+.phi-market__chip {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 12px;
+  cursor: pointer;
+  transform: skewX(var(--slant, -14deg));
+}
+
+.phi-market__chip span {
+  display: inline-block;
+  transform: skewX(var(--unslant, 14deg));
+}
+
+.phi-market__chip--primary {
+  background: #ffffff;
+  color: #0b0d11;
+  border-color: #ffffff;
+  font-weight: 600;
+}
+
+.phi-market__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 22px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex-wrap: wrap;
+}
+
+.phi-market__search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 220px;
+}
+
+.phi-market__search-input {
+  flex: 1;
+  height: 34px;
+  padding: 0 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-size: 14px;
+  outline: none;
+}
+
+.phi-market__search-input:focus {
+  border-color: #58c4ff;
+}
+
+.phi-market__filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.phi-market__select {
+  height: 34px;
+  padding: 0 10px;
+  background: rgba(20, 26, 36, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-size: 13px;
+  outline: none;
+}
+
+.phi-market__btn-slanted {
+  height: 34px;
+  padding: 0 18px;
+  border: 0;
+  background: #ffffff;
+  color: #0b0d11;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transform: skewX(var(--slant, -14deg));
+  transition: background 140ms ease, opacity 140ms ease;
+}
+
+.phi-market__btn-slanted:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.phi-market__btn-slanted span {
+  display: inline-block;
+  transform: skewX(var(--unslant, 14deg));
+}
+
+.phi-market__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 22px;
+}
+
+.phi-market__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.phi-market__card {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.phi-market__card:hover {
+  border-color: rgba(110, 206, 255, 0.55);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.phi-market__cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0a0e16;
+  overflow: hidden;
+}
+
+.phi-market__cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.phi-market__lv {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 2px 10px 2px 12px;
+  background: rgba(0, 0, 0, 0.82);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.phi-market__rating {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  padding: 2px 7px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fde047;
+  font-size: 11px;
+}
+
+.phi-market__info {
+  padding: 10px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.phi-market__name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.phi-market__meta {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.phi-market__actions {
+  display: flex;
+  gap: 6px;
+  padding: 0 12px 10px;
+}
+
+.phi-market__act {
+  flex: 1;
+  height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  font-size: 12px;
+  cursor: pointer;
+  transform: skewX(var(--slant, -14deg));
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.phi-market__act span {
+  display: inline-block;
+  transform: skewX(var(--unslant, 14deg));
+}
+
+.phi-market__act.is-active {
+  background: #38bdf8;
+  border-color: #38bdf8;
+  color: #0b0d11;
+  font-weight: 600;
+}
+
+.phi-market__act--dl {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: transparent;
+  color: #0b0d11;
+  font-weight: 600;
+}
+
+.phi-market__act--dl:hover {
+  background: #ffffff;
+}
+
+.phi-market__act--dl.is-done {
+  background: rgba(74, 222, 128, 0.22);
+  border-color: rgba(74, 222, 128, 0.55);
+  color: #bbf7d0;
+}
+
+.phi-market__empty {
+  height: 100%;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.72);
+  text-align: center;
+  font-size: 14px;
+}
+
+.phi-market__hint {
+  max-width: 560px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: rgba(180, 215, 245, 0.78);
+}
+
+.phi-market__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 22px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.phi-market__status {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.phi-market__pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.phi-market__page-num {
+  font-size: 13px;
+  color: #ffffff;
+  min-width: 56px;
+  text-align: center;
 }

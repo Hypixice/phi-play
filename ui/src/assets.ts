@@ -45,35 +45,36 @@ async function writeCached(url: string, blob: Blob): Promise<void> {
   } catch { /* 配额或权限问题：忽略 */ }
 }
 
-/** 把资源取成对象 URL（缓存优先）。失败时返回原 URL，保证不至于整个流程挂掉 */
+/** 把资源取成对象 URL（缓存优先）。失败时返回绝对 URL，保证 iOS Safari 与子路径部署均可用 */
 export async function assetUrl(url: string): Promise<string> {
-  const cached = objectUrls.get(url);
+  const resolved = typeof document !== 'undefined' ? new URL(url, document.baseURI).href : url;
+  const cached = objectUrls.get(resolved);
   if (cached != null) return cached;
-  const running = pending.get(url);
+  const running = pending.get(resolved);
   if (running != null) return running;
   const task = (async (): Promise<string> => {
-    let blob = await readCached(url);
+    let blob = await readCached(resolved);
     if (blob == null) {
       try {
-        const response = await fetch(url, { cache: 'force-cache' });
-        if (!response.ok) return url;
+        const response = await fetch(resolved);
+        if (!response.ok) return resolved;
         blob = await response.blob();
-        await writeCached(url, blob);
+        await writeCached(resolved, blob);
       } catch {
-        return url;
+        return resolved;
       }
     }
     try {
       const objectUrl = URL.createObjectURL(blob);
-      objectUrls.set(url, objectUrl);
+      objectUrls.set(resolved, objectUrl);
       return objectUrl;
     } catch {
-      return url;
+      return resolved;
     }
   })();
-  pending.set(url, task);
+  pending.set(resolved, task);
   const result = await task;
-  pending.delete(url);
+  pending.delete(resolved);
   return result;
 }
 
