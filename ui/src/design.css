@@ -646,18 +646,34 @@
     }
 
     .chapter-cover-inner img {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
-      filter: blur(11px) brightness(0.78);
-      transform: scale(1.06);
-      transition: filter 460ms var(--ease-out-quart), transform 460ms var(--ease-out-quart);
+      transition: opacity 460ms var(--ease-out-quart), transform 460ms var(--ease-out-quart);
     }
 
-    .chapter-card.expanded .chapter-cover-inner img {
-      filter: blur(0px) brightness(1);
+    .chapter-cover-inner .ch-cover-sharp {
+      transform: scale(1.06);
+    }
+
+    .chapter-card.expanded .chapter-cover-inner .ch-cover-sharp {
       transform: scale(1);
+    }
+
+    /* 折叠态使用预模糊缓存图并通过透明度淡出，避免低端设备实时计算 filter: blur 动画 */
+    .chapter-cover-inner .ch-cover-blur {
+      opacity: 1;
+      transform: scale(1.08);
+      filter: brightness(0.78);
+      will-change: opacity, transform;
+    }
+
+    .chapter-card.expanded .chapter-cover-inner .ch-cover-blur {
+      opacity: 0;
+      transform: scale(1.02);
     }
 
     .chapter-dim {
@@ -892,8 +908,8 @@
       pointer-events: none;
     }
 
-    #song-list-top { clip-path: inset(10.6vh 0 64.2vh 0); }
-    #song-list-bot { clip-path: inset(48.2vh 0 0 0); }
+    #song-list-top { clip-path: inset(10.6vh 0 68.2vh 0); }
+    #song-list-bot { clip-path: inset(44.2vh 0 0 0); }
 
     .song-row {
       position: fixed;
@@ -960,12 +976,12 @@
 
     #song-highlight-fixed {
       position: fixed;
-      /* 原来 42vh：选中条偏下，和右侧曲绘的视觉重心对不齐，整体再上移 4vh */
+      /* 中心固定在 38vh，与右侧曲绘视觉重心对齐，且不随列表滚动位移 */
       top: 38vh;
-      left: calc(13.6vw - 42vh * var(--tan14));
+      left: calc(13.6vw - 38vh * var(--tan14));
+      transform: translateY(-50%);
       width: 33.4vw;
       height: 10.6vh;
-      transform: translateY(-50%);
       z-index: 24;
       pointer-events: none;
       display: flex;
@@ -2068,15 +2084,20 @@
 
     .set-cloud-btn span { transform: skewX(var(--unslant)); }
 
-    /* TAB 3: 其他 — 右下角版权水印收进黑色遮罩斜线内部 (p3 红框) */
+    /* TAB 3: 其他 — 整体上移，保持 Hero / 课题开关 / 链接行视觉紧凑平衡 */
     .set-other-wrap {
       position: fixed;
       inset: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: space-between;
-      padding: 18vh 10vw 3.5vh;
+      justify-content: flex-start;
+      gap: 6.2vh;
+      padding: 12vh 10vw 4vh;
+    }
+
+    .set-other-footer {
+      margin-top: auto;
     }
 
     .set-other-hero {
@@ -2341,11 +2362,6 @@
       display: flex;
       flex-direction: column;
       gap: 2.2vh;
-      /* 对齐原版 p3：Chart / Illustration 整块跟界面同角度斜切（原来是不斜的直排文字） */
-      transform: skewX(var(--slant));
-      transform-origin: left bottom;
-      padding-left: 0.9vh;
-      border-left: 2px solid rgba(255, 255, 255, 0.42);
     }
 
     .cl-credit-item {

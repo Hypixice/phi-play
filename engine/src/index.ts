@@ -3423,6 +3423,9 @@ function hudColorRgb(name: string): number[] | null {
 }
 /** 画布暂停键的命中区（canvasfg 后备像素），由 drawPauseButton 每帧刷新 */
 const pauseButtonHit = { x: 0, y: 0, r: 0 };
+/** 暂停键防误触双击窗口（毫秒）：单次点击先显示淡出圆圈，在圆圈淡化前再点一次才真正暂停 */
+const PAUSE_ARM_MS = 1800;
+let pauseArmUntil = 0;
 function drawPauseButton() {
   // 这个画布上的暂停键就是玩家看到的唯一暂停键（用户要求用游戏自己的 HUD，
   // 而不是宿主页那套设计稿按钮）。宿主页的 .phiplay-hud-pause 已经在 app.css 里隐藏。
@@ -3438,7 +3441,8 @@ function drawPauseButton() {
   const paused = emitter.eq('pause');
   ctxfg.save();
   ctxfg.globalCompositeOperation = 'source-over';
-  ctxfg.globalAlpha = hudA(hudAlpha('pause'));
+  const baseAlpha = hudA(hudAlpha('pause'));
+  ctxfg.globalAlpha = baseAlpha;
   // 与其它 HUD 元素一样跟随 attachUI 绑定线（phire 的 Pause 也吃 with_element），锚点取图标中心。
   // 没有绑定线时 beginHudTransform 返回 false 且不设置变换，必须自己搬到锚点；
   // 否则图标会被画在画布原点 (0,0)，表现为「暂停按钮跑到左上角、还被裁掉一半」。
@@ -3450,6 +3454,7 @@ function drawPauseButton() {
   pauseButtonHit.y = m.f;
   pauseButtonHit.r = (Math.abs(m.a) * icon) / 2 + Math.abs(m.a) * icon * 0.35;
   if (paused) {
+    pauseArmUntil = 0;
     ctxfg.beginPath();
     ctxfg.moveTo(-icon * 0.16, -barH / 2);
     ctxfg.lineTo(-icon * 0.16, barH / 2);
@@ -3459,20 +3464,47 @@ function drawPauseButton() {
   } else {
     ctxfg.fillRect(-gap / 2 - barW, -barH / 2, barW, barH);
     ctxfg.fillRect(gap / 2, -barH / 2, barW, barH);
+    // 单次点击后的防误触确认圆圈：随剩余时间平滑淡出，淡化前再按一次触发暂停
+    if (pauseArmUntil > 0) {
+      const remain = (pauseArmUntil - performance.now()) / PAUSE_ARM_MS;
+      if (remain > 0) {
+        const ringR = icon * (0.78 + (1 - remain) * 0.14);
+        ctxfg.save();
+        ctxfg.globalAlpha = baseAlpha * Math.min(1, remain * 1.15);
+        ctxfg.strokeStyle = hudColor('pause');
+        ctxfg.lineWidth = Math.max(2, icon * 0.085);
+        ctxfg.beginPath();
+        ctxfg.arc(0, 0, ringR, 0, Math.PI * 2);
+        ctxfg.stroke();
+        ctxfg.restore();
+      } else {
+        pauseArmUntil = 0;
+      }
+    }
   }
   ctxfg.restore();
 }
 /**
  * 画布上的暂停键是玩家唯一能看到的暂停入口（宿主页那个设计稿按钮已隐藏），
- * 所以必须自己判定点击：命中就切一次暂停，并吃掉这次输入。
+ * 双击确认防误触：第一次点击显示淡出圆圈，在圆圈淡化前再点一次才暂停。
  */
 function hitPauseButton(x: number, y: number): boolean {
   if (pauseButtonHit.r <= 0) return false;
   const dx = x - pauseButtonHit.x;
   const dy = y - pauseButtonHit.y;
   if (dx * dx + dy * dy > pauseButtonHit.r * pauseButtonHit.r) return false;
-  if (emitter.eq('play')) void mainPause();
-  else if (emitter.eq('pause')) void mainPlay();
+  if (emitter.eq('play')) {
+    const now = performance.now();
+    if (now < pauseArmUntil) {
+      pauseArmUntil = 0;
+      void mainPause();
+    } else {
+      pauseArmUntil = now + PAUSE_ARM_MS;
+    }
+  } else if (emitter.eq('pause')) {
+    pauseArmUntil = 0;
+    void mainPlay();
+  }
   return true;
 }
 // 旧实现用异步的 imgShader（CPU 逐像素 getImageData/putImageData）生成着色图，未就绪时先画原图：
@@ -4111,7 +4143,6 @@ function drawHold(note: Renderer.Note, seconds: number) {
   if (note.size != null && Number.isFinite(note.size) && note.size > 0 && note.size !== 1) ctxfg.scale(note.size, 1);
   // 命中 = 已经到判定线；假 Hold 贴近判定线时也算命中（无头、条身从线往尾巴画）。
   const hit = hitHold;
-  const fake = isFakeNote;
   // 注意：这里不能乘 note.speed。引擎画音符用的是 core.ts getGoodY：
   //   非 Hold：(floorPosition - line.positionY) * speed
   //   Hold（未开始）：floorPosition - line.positionY      ← 没有 speed
@@ -4169,13 +4200,9 @@ function drawHold(note: Renderer.Note, seconds: number) {
   // 头：只有还没到判定线的时候才单独画（phire core/note.rs:428 的条件是 res.time < self.time）；
   // 不能用 hit 判断，因为 hit 里还包含「贴近判定线的假 Hold」，那种情况仍然应该带头。
   const drawHead = !hitHold;
-  // 判定线宽度裁切：Phira 把判定线画在音符之后，Hold 靠近线的那一截被线身盖住，
-  // 视觉上就是「条身在线宽的上边缘被截断」。我们这里直接按线厚把靠近头的一端裁掉，
-  // 否则条身会压在线中间（用户反馈的「裁切在判定线中间而不是线宽上面」）。
-  const lineThickPx = lineThicknessPx.get(note.line as unknown as object) ?? canvasfg.width * 0.005;
-  const halfThickLocal = Math.abs(lineThickPx) / 2 / nsr;
-  const clipAtLine = hit && !fake && Number.isFinite(halfThickLocal) && halfThickLocal > 0 && bodyLen > halfThickLocal * 2;
-  const headEnd = clipAtLine ? tailDirection * halfThickLocal : 0;
+  // Hold 判定线裁切：按在判定线上后直接从判定线中心（y = 0）开始裁剪，
+  // 不再按线厚上移半个线宽，使条身紧贴判定线中间。
+  const headEnd = 0;
   const bodyBottom = Math.min(headEnd, tailY);
   const bodyHeight = Math.abs(tailY - headEnd);
   // 条身直接从「线厚外缘」画到尾巴：bodyBottom/bodyHeight 已经把线占掉的那一截排除了，
@@ -4964,6 +4991,7 @@ async function loadLineData({
 }
 async function mainPause() {
   if (emitter.eq('stop') || isOutOver) return;
+  pauseArmUntil = 0;
   if (emitter.eq('play')) {
     if (app.bgVideo != null) app.bgVideo.pause();
     timeIn.pause();

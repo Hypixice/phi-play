@@ -21,6 +21,8 @@ export interface StoredChart {
   illus: string;
   /** 封面（缩略图 dataURL，列表直接用） */
   cover: string | null;
+  /** 曲绘宽度（0 表示「已经尝试升级过但失败」，避免每次启动都重试） */
+  coverW?: number;
   /** 原始谱面文件，播放时交给核心 */
   file: Blob;
   fileName: string;

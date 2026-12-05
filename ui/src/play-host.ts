@@ -105,7 +105,7 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
   const minLoadingMs = options.minLoadingMs ?? 2680;
 
   const overlay = document.createElement('div');
-  overlay.className = 'phiplay-player-overlay is-loading';
+  overlay.className = 'phiplay-player-overlay is-wiping';
 
   if (options.cover != null && options.cover !== '') {
     const cover = document.createElement('div');
@@ -113,6 +113,14 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
     cover.style.backgroundImage = `url("${options.cover}")`;
     overlay.append(cover);
   }
+
+  // 等 #cl-curtain 800ms 擦满屏幕后，把底下的背景图切出来承接，避免加载动画退出时闪黑
+  const coverReadyTimer = window.setTimeout(() => {
+    if (!disposed) {
+      overlay.classList.remove('is-wiping');
+      overlay.classList.add('is-cover-ready');
+    }
+  }, 820);
 
   const frame = document.createElement('iframe');
   frame.className = 'phiplay-player-frame';
@@ -147,21 +155,26 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
   // 如果照样立刻撤掉加载页，minLoadingMs 就形同虚设（加载过渡动画直接被截断），
   // 所以这些早到的「可以出画了」信号先记下来，等最短展示时间走完再揭幕。
   let minimumLoadingDone = false;
-  let revealPending = false;
+  let playRequested = false;
+  let loadingExited = false;
 
-  const doReveal = (): void => {
-    if (overlay.classList.contains('is-ready')) return;
-    overlay.classList.remove('is-loading');
-    overlay.classList.add('is-ready');
+  const exitLoading = (): void => {
+    if (loadingExited) return;
+    loadingExited = true;
+    overlay.classList.remove('is-wiping');
+    overlay.classList.add('is-cover-ready');
     options.onPlayable?.();
   };
 
+  const revealLiveCanvas = (): void => {
+    if (!minimumLoadingDone || !playRequested) return;
+    if (overlay.classList.contains('is-ready')) return;
+    overlay.classList.add('is-ready');
+  };
+
   const revealFrame = (): void => {
-    if (!minimumLoadingDone) {
-      revealPending = true;
-      return;
-    }
-    doReveal();
+    if (!minimumLoadingDone) return;
+    revealLiveCanvas();
   };
 
   const setPaused = (paused: boolean): void => {
@@ -173,17 +186,63 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
     }
   };
 
-  const pause = (): void => { setPaused(true); void request('pause').catch(() => {}); };
+  let countdownEl: HTMLDivElement | null = null;
+  let countdownTimers: number[] = [];
+
+  const cancelCountdown = (): void => {
+    for (const id of countdownTimers) window.clearTimeout(id);
+    countdownTimers = [];
+    countdownEl?.remove();
+    countdownEl = null;
+  };
+
+  const pause = (): void => {
+    cancelCountdown();
+    overlay.classList.remove('is-resuming');
+    setPaused(true);
+    void request('pause').catch(() => {});
+  };
+
   const resume = (): void => {
+    if (countdownEl != null || disposed) return;
     sfx.play('ui-click', 0.4);
+    overlay.classList.add('is-resuming');
     setPaused(false);
-    void request('resume').catch(() => {});
+    const wrap = document.createElement('div');
+    wrap.className = 'phiplay-countdown';
+    const numEl = document.createElement('span');
+    numEl.className = 'phiplay-countdown__num';
+    wrap.append(numEl);
+    overlay.append(wrap);
+    countdownEl = wrap;
+
+    const showStep = (digit: string): void => {
+      if (disposed || countdownEl !== wrap) return;
+      numEl.textContent = digit;
+      numEl.classList.remove('is-tick');
+      void numEl.offsetWidth;
+      numEl.classList.add('is-tick');
+    };
+
+    showStep('3');
+    countdownTimers.push(window.setTimeout(() => showStep('2'), 850));
+    countdownTimers.push(window.setTimeout(() => showStep('1'), 1700));
+    countdownTimers.push(window.setTimeout(() => {
+      cancelCountdown();
+      overlay.classList.remove('is-resuming');
+      if (!disposed) void request('resume').catch(() => {});
+    }, 2550));
   };
 
   const onKey = (event: KeyboardEvent): void => {
     if (event.code !== 'Escape') return;
     if (!overlay.classList.contains('is-ready')) return;
     event.preventDefault();
+    if (countdownEl != null) {
+      cancelCountdown();
+      setPaused(true);
+      return;
+    }
     if (overlay.classList.contains('is-paused')) resume();
     else pause();
   };
@@ -257,15 +316,22 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
     .then(() => request('createArchive', { url: blobUrl, name: options.chart.fileName, diff: options.diff }))
     .then(() => applySettings())
     .then(() => waitMinimumLoading())
-    .then(() => {
+    .then(async () => {
       if (disposed) return;
       minimumLoadingDone = true;
-      if (revealPending) doReveal();
+      // 先让 #chart-loading 滑出淡出，同时底下保留同款模糊背景图（不闪黑），彻底退出后再开始播放
+      exitLoading();
       if (options.practice === true) {
-        revealFrame();
+        playRequested = true;
+        revealLiveCanvas();
         return request('practiceOpen');
       }
-      return request('play');
+      await new Promise<void>(resolve => window.setTimeout(resolve, 1200));
+      if (disposed) return;
+      playRequested = true;
+      const res = await request('play');
+      revealLiveCanvas();
+      return res;
     })
     .catch((error: Error) => {
       if (!disposed) options.onError?.(error.message);
@@ -320,6 +386,8 @@ export function mountPlayer(options: PlayOptions): PlayHandle {
   const destroy = (): void => {
     if (disposed) return;
     disposed = true;
+    window.clearTimeout(coverReadyTimer);
+    cancelCountdown();
     window.removeEventListener('message', onMessage);
     window.removeEventListener('keydown', onKey);
     for (const entry of pending.values()) entry.reject(new Error('播放已销毁'));

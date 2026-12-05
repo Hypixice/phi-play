@@ -19,9 +19,9 @@ import {
   attractionBgm
 } from './audio';
 import { chapters, coverFor, placeholderCover, type Chapter } from './chapters';
-import { importChartFile } from './chart-import';
+import { importChartFile, regenerateCover } from './chart-import';
 import { SettingsHitTest } from './hit-test';
-import { openChapterMenu, openManager, promptText } from './menu';
+import { openChapterMenu, openManager, phiAlert, promptText } from './menu';
 import {
   clearCustomPack,
   currentPackLabel,
@@ -109,6 +109,7 @@ let focusedChartId: string | null = null;
 let hitTest: SettingsHitTest | null = null;
 let currentView = 'studio';
 let currentSettingsTab = 'play';
+let viewSettled = true;
 
 function toSong(chart: StoredChart, validChapIds: Set<string>, fallbackChapId: string): UiSong {
   const diffs: UiSong['diffs'] = {};
@@ -221,12 +222,43 @@ async function normalizeStoredScores(): Promise<void> {
   if (changed) console.info('[biligros] 已同步历史成绩的准确率与评级口径');
 }
 
+/**
+ * 老版本导入的谱面曲绘只有 512px，放大到选曲页（容器 685px、2x 屏 1370px）会发糊。
+ * 这里从原始压缩包重抽一次 1024px 曲绘写回；失败也写 coverW=0，避免每次启动都重试。
+ */
+let coverUpgradeStarted = false;
+
+async function upgradeLegacyCovers(): Promise<boolean> {
+  let changed = false;
+  for (const chart of [...charts.values()]) {
+    if (chart.cover == null || chart.coverW != null) continue;
+    const cover = await regenerateCover(chart.file);
+    try {
+      await storage.putChart({ ...chart, cover: cover ?? chart.cover, coverW: cover == null ? 0 : 1024 });
+      if (cover != null) changed = true;
+    } catch { /* 存储失败就下次再说 */ }
+  }
+  return changed;
+}
+
 async function refreshAll(): Promise<void> {
   const list = await storage.listCharts();
   charts.clear();
   for (const chart of list) charts.set(chart.id, chart);
   scores = await storage.listScores();
   await normalizeStoredScores();
+
+  // 曲绘升级放在建 UI 之前一次性做完，避免中途再 refreshAll 导致选中行/背景错乱
+  if (!coverUpgradeStarted) {
+    coverUpgradeStarted = true;
+    const upgraded = await upgradeLegacyCovers();
+    if (upgraded) {
+      list.length = 0;
+      list.push(...(await storage.listCharts()));
+      charts.clear();
+      for (const chart of list) charts.set(chart.id, chart);
+    }
+  }
 
   const stored = await storage.getProfileValue<UiSettings>('settings');
   if (stored != null) settings = { ...settings, ...stored };
@@ -293,34 +325,41 @@ function bindImport(): void {
   };
   input.addEventListener('change', () => {
     const files = Array.from(input.files ?? []);
-    input.value = '';
     if (files.length === 0) return;
     importing = true;
     const targetChapId = ui.getActiveChapter()?.id ?? chapterList[0]?.id ?? 'local';
     void (async () => {
       let ok = 0;
-      for (const file of files) {
-        try {
-          const chart = await importChartFile(file);
-          const existing = Array.from(charts.values()).find(item => item.fileName === chart.fileName);
-          if (existing != null) {
-            chart.id = existing.id;
-            chart.chapterId = existing.chapterId ?? targetChapId;
-          } else {
-            chart.chapterId = targetChapId;
+      const errors: string[] = [];
+      try {
+        for (const file of files) {
+          try {
+            const chart = await importChartFile(file);
+            const existing = Array.from(charts.values()).find(item => item.fileName === chart.fileName);
+            if (existing != null) {
+              chart.id = existing.id;
+              chart.chapterId = existing.chapterId ?? targetChapId;
+            } else {
+              chart.chapterId = targetChapId;
+            }
+            await storage.putChart(chart);
+            ok += 1;
+          } catch (error) {
+            console.error('[biligros] 导入失败', file.name, error);
+            errors.push(`${file.name}\n${error instanceof Error ? error.message : String(error)}`);
           }
-          await storage.putChart(chart);
-          ok += 1;
-        } catch (error) {
-          console.error('[biligros] 导入失败', file.name, error);
-          window.alert(`导入失败：${file.name}\n${error instanceof Error ? error.message : String(error)}`);
         }
+      } finally {
+        input.value = '';
+        importing = false;
       }
-      importing = false;
       await refreshAll();
       if (ok > 0) {
         sfx.play('ui-expand', 0.45);
         toast(`成功导入 ${ok} 张谱面`);
+      }
+      if (errors.length > 0) {
+        await phiAlert('导入失败', errors.join('\n\n'));
       }
     })();
   });
@@ -334,13 +373,14 @@ function bindImport(): void {
       activeChapterTitle: activeChap?.title,
       onImport: pickFiles,
       onNewChapter: () => {
-        const name = promptText('新章节名称', '');
-        if (name == null) return;
-        void chapters.create(name).then(async created => {
-          localStorage.setItem('phi_last_chap_id', created.id);
-          await refreshAll();
-          sfx.play('ui-expand', 0.45);
-          toast(`已创建章节：${created.title}`);
+        void promptText('新章节名称', '').then(name => {
+          if (name == null) return;
+          void chapters.create(name).then(async created => {
+            localStorage.setItem('phi_last_chap_id', created.id);
+            await refreshAll();
+            sfx.play('ui-expand', 0.45);
+            toast(`已创建章节：${created.title}`);
+          });
         });
       },
       onManage: () => {
@@ -397,7 +437,7 @@ function buildHitTest(): void {
 
 function syncHitTest(): void {
   if (hitTest == null) return;
-  if (currentView === 'settings' && currentSettingsTab === 'play') {
+  if (viewSettled && currentView === 'settings' && currentSettingsTab === 'play') {
     hitTest.start();
   } else {
     hitTest.stop();
@@ -505,15 +545,19 @@ async function finishPlay(song: UiSong, diffKey: string, result: PlayResult, mod
 }
 
 /** 全局界面按钮音效（补充所有按钮、开关、卡片、折叠栏的点击声，避免与专项音效重复触发） */
-/** 开屏音乐：工作室就开始渐强，提前跳过时补到 8s */
+function isChallengeModeOn(): boolean {
+  try { return localStorage.getItem('biligros-challenge') === '1'; } catch { return false; }
+}
+
+/** 开屏音乐：仅在课题模式下从工作室就开始渐强播放 Phigros 3.0 标题曲，提前跳过时补到 8s */
 function bindBootMusic(): void {
   ui.onBootMusic?.(action => {
     if (action === 'start') {
-      if (sfx.isUnlocked) attractionBgm.start(8, 5200);
+      if (isChallengeModeOn() && sfx.isUnlocked) attractionBgm.start(8, 5200);
       return;
     }
     if (action === 'jump') {
-      attractionBgm.jumpToTitlePoint(8);
+      if (isChallengeModeOn()) attractionBgm.jumpToTitlePoint(8);
       return;
     }
     if (action === 'stop') void attractionBgm.stop(420);
@@ -787,17 +831,20 @@ function boot(): void {
   // 首次手势解锁音频（注意：若点击的是标题页本身，即将进入黑场进章节，绝不能在这里拉起标题 BGM）
   const unlock = (event: PointerEvent): void => {
     sfx.unlock();
-    // 浏览器禁止无声自动播放：首次手势之前开屏音乐没能起，这里补一次
-    if (!attractionBgm.currentTime() || attractionBgm.currentTime() < 8) {
-      attractionBgm.start(8, 1800);
-    }
     window.removeEventListener('pointerdown', unlock, true);
     void sfx.warm(['ui-click', 'ui-switch', 'ui-start', 'ui-pause', 'ui-expand', 'ui-pause-back']);
-    const target = event.target as HTMLElement | null;
     const agreeOpen = document.getElementById('agreement-overlay')?.classList.contains('open') === true;
     const clickingTitleToEnter = document.getElementById('view-title')?.classList.contains('active') === true
-      && (!agreeOpen || target?.closest('#btn-agree-accept') != null);
+      && !agreeOpen;
     if (clickingTitleToEnter) return;
+
+    // 课题模式下浏览器禁止无声自动播放：首次手势在工作室/警告/标题屏时补起 Phigros 3.0 标题曲
+    if (isChallengeModeOn() && (currentView === 'studio' || currentView === 'warning' || currentView === 'title')) {
+      if (!attractionBgm.currentTime() || attractionBgm.currentTime() < 8) {
+        attractionBgm.start(8, 1800);
+      }
+      return;
+    }
 
     if (currentView === 'title') {
       void enterView('title');
@@ -834,7 +881,8 @@ function boot(): void {
   });
 
   ui.onLoading(() => {
-    // 进加载页立刻把校准音停掉，否则会一直响到 860ms 后新视图起来才停
+    // 进加载页立刻把校准音停掉，且标记视图未就绪，避免黑幕期间提前起校准音
+    viewSettled = false;
     hitTest?.stop();
     void silenceUi();
   });
@@ -911,7 +959,8 @@ function boot(): void {
 
   ui.onViewChange((view, settled) => {
     currentView = view;
-    if (!settled) {
+    viewSettled = settled === true;
+    if (!viewSettled) {
       // 黑幕还没揭开：只负责把旧的声音停掉，不启动任何新的音频
       syncHitTest();
       return;

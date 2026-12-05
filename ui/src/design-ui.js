@@ -242,8 +242,6 @@
       function syncChallengeUI() {
         const sw = document.getElementById('sw-challenge');
         if (sw != null) sw.classList.toggle('on', challengeUnlocked());
-        const sub = document.getElementById('title-sub');
-        if (sub != null) sub.textContent = challengeUnlocked() ? 'CHALLENGE MODE' : 'PHIGROS IN WEB';
         document.body.classList.toggle('challenge-mode', challengeUnlocked());
       }
 
@@ -376,24 +374,158 @@
         pCtx.globalAlpha = 1;
       }
 
-      /* ── 4.2 三角网格扫描线（球面透视三角格，参考 phispler trigrid） ───────── */
+      /* ── 4.2 三角网格扫描线（WebGL 着色器，复刻 phispler trigrid_preview） ── */
 
-      let glowSprite = null;
+      const TRIGRID_FS = `
+precision mediump float;
+varying vec2 v_uv;
+uniform sampler2D u_tex;
+uniform float u_time;
+uniform vec2 u_res;
 
-      function buildGlowSprite() {
-        const s = 128;
+void main() {
+  vec2 uv = v_uv;
+  vec2 p = uv - 0.5;
+  float r2 = dot(p, p);
+
+  // 内凹穹顶畸变（匹配 phispler trigrid：中段向中心微收，上下边缘向外张开）
+  vec2 d = p / (1.0 + 1.35 * r2);
+
+  // 对应 trigrid_preview 默认 tex_size = (0.2, 0.25)
+  vec2 texSize = vec2(0.2, 0.25);
+  vec2 gridUv = d / texSize + vec2(0.5, 0.5);
+
+  vec3 mask = texture2D(u_tex, gridUv).rgb;
+  float gridLine = mask.r;
+  float gridGlow = mask.g;
+  float gridFace = mask.b;
+
+  // 扫描波自上而下平滑扫过（顶部 y=0，底部 y=1），两端留足衰减余量，确保彻底淡出后再回到顶部
+  float yTop = 1.0 - uv.y;
+  float cycle = fract(u_time * 0.105);
+  float scanPos = -0.68 + cycle * 2.75;
+  float dist = yTop - scanPos;
+  // 扫光主包络：上方柔和拖尾，下方利落衰减（与 p4 一致）
+  float wave = exp(-pow(max(dist, 0.0) / 0.24, 2.0)) * exp(-pow(min(dist, 0.0) / 0.40, 2.0));
+  // 水平方向略微向中上聚焦一点，让中心交点更有星芒层次
+  float focus = 0.72 + 0.38 * exp(-dot(p * vec2(1.15, 1.0), p * vec2(1.15, 1.0)) * 2.2);
+  float glowEnv = clamp(wave * focus, 0.0, 1.2);
+
+  // trigrid_preview 默认配色与亮度参数（整体透明度适当收柔）
+  vec4 baseColor = vec4(0.018, 0.018, 0.018, 0.26);
+  vec3 faceColor = vec3(0.702, 0.9449554, 1.0);
+  vec3 gridColor = vec3(1.0, 1.0, 1.0);
+  vec3 glowColor = vec3(0.383, 0.8843222, 1.0);
+
+  // 暗区仍保留清晰的网格轮廓，扫光经过时网格/辉光/三角面同步点亮
+  float lineIntensity = (0.24 + 0.76 * glowEnv) * 0.64 * gridLine;
+  float glowIntensity = glowEnv * 0.82 * gridGlow;
+  float faceIntensity = glowEnv * 0.12 * gridFace;
+  // 网格交点（R 与 G 同时高亮处）自然抬升一点冷白高光
+  float nodeBloom = pow(gridLine * gridGlow, 1.12) * glowEnv * 0.68;
+
+  vec3 addCol =
+    faceColor * faceIntensity +
+    glowColor * glowIntensity +
+    gridColor * (lineIntensity + nodeBloom);
+
+  // 轻微暗底压住背景高光，保证文字清晰且背景模糊曲绘自然透出
+  float addLum = max(addCol.r, max(addCol.g, addCol.b));
+  float outAlpha = clamp(baseColor.a * (1.0 - 0.35 * glowEnv) + addLum * 0.78, 0.0, 0.92);
+  vec3 outCol = baseColor.rgb * baseColor.a + addCol;
+
+  gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), outAlpha);
+}
+`;
+
+      let triGlState = null;
+
+      function initTriGridGL() {
+        if (triGlState != null) return triGlState;
         const cv = document.createElement('canvas');
-        cv.width = s;
-        cv.height = s;
-        const g = cv.getContext('2d');
-        const grad = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-        grad.addColorStop(0, 'rgba(232,255,255,1)');
-        grad.addColorStop(0.14, 'rgba(170,245,255,0.66)');
-        grad.addColorStop(0.4, 'rgba(90,196,232,0.2)');
-        grad.addColorStop(1, 'rgba(40,120,180,0)');
-        g.fillStyle = grad;
-        g.fillRect(0, 0, s, s);
-        glowSprite = cv;
+        const gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: true });
+        if (!gl) {
+          triGlState = { failed: true };
+          return triGlState;
+        }
+
+        const vsSrc = `
+attribute vec2 a_pos;
+varying vec2 v_uv;
+void main() {
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+  v_uv = a_pos * 0.5 + 0.5;
+}
+`;
+        const compile = (type, src) => {
+          const sh = gl.createShader(type);
+          gl.shaderSource(sh, src);
+          gl.compileShader(sh);
+          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+            console.warn('[biligros] trigrid shader compile error:', gl.getShaderInfoLog(sh));
+            return null;
+          }
+          return sh;
+        };
+        const vs = compile(gl.VERTEX_SHADER, vsSrc);
+        const fs = compile(gl.FRAGMENT_SHADER, TRIGRID_FS);
+        if (!vs || !fs) {
+          triGlState = { failed: true };
+          return triGlState;
+        }
+        const prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          triGlState = { failed: true };
+          return triGlState;
+        }
+
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const posLoc = gl.getAttribLocation(prog, 'a_pos');
+        gl.enableVertexAttribArray(posLoc);
+        gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        // 先放一个 1x1 占位像素，等 TriGridBase.png 加载完立即替换
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+        const st = {
+          failed: false,
+          ready: false,
+          cv,
+          gl,
+          prog,
+          tex,
+          uTex: gl.getUniformLocation(prog, 'u_tex'),
+          uTime: gl.getUniformLocation(prog, 'u_time'),
+          uRes: gl.getUniformLocation(prog, 'u_res')
+        };
+
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          const isPow2 = (n) => (n & (n - 1)) === 0;
+          if (isPow2(img.naturalWidth) && isPow2(img.naturalHeight)) {
+            gl.generateMipmap(gl.TEXTURE_2D);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          }
+          st.ready = true;
+        };
+        img.src = './img/TriGridBase.png';
+
+        triGlState = st;
+        return st;
       }
 
       function stepScanlines(dt) {
@@ -401,110 +533,42 @@
         if (!ctx) return;
         const W = particleCanvas.width;
         const H = particleCanvas.height;
-        if (glowSprite == null) buildGlowSprite();
-        ctx.clearRect(0, 0, W, H);
         scanTime += dt;
 
-        // 球心偏上一点，下面是「穹顶」，越往边缘越被压扁
-        const R = Math.max(W, H) * 0.82;
-        const cx = W * 0.5;
-        const cy = H * 0.46;
-        const bandY = H * (0.12 + 0.76 * ((scanTime * 0.1) % 1));
-        const bandH = H * 0.13;
-
-        // 径向压缩：越远越压扁，直线因此弯成弧
-        const proj = (px, py) => {
-          const u = px - cx;
-          const v = py - cy;
-          const d = Math.hypot(u, v);
-          if (d < 1e-3) return [cx, cy];
-          const k = Math.pow(d / R, 0.7) * R / d;
-          return [cx + u * k, cy + v * k];
-        };
-
-        const cu = R * 0.125;
-        const ch = R * 0.108;
-        const cols = Math.ceil((W * 2.4) / cu);
-        const rows = Math.ceil((H * 2.4) / ch);
-        const x0 = cx - (cols / 2) * cu;
-        const y0 = cy - (rows / 2) * ch;
-
-        const base = new Path2D();
-        const hot = new Path2D();
-        const verts = [];
-
-        // 每条边过中点投两次，形成可见的弧度
-        const edgeInto = (path, ax, ay, bx, by) => {
-          const [ax2, ay2] = proj(ax, ay);
-          const [mx, my] = proj((ax + bx) / 2, (ay + by) / 2);
-          const [bx2, by2] = proj(bx, by);
-          if (bx2 < -80 || bx2 > W + 80 || by2 < -80 || by2 > H + 80) {
-            if (ax2 < -80 || ax2 > W + 80 || ay2 < -80 || ay2 > H + 80) return;
-          }
-          path.moveTo(ax2, ay2);
-          path.quadraticCurveTo(mx * 2 - (ax2 + bx2) / 2, my * 2 - (ay2 + by2) / 2, bx2, by2);
-        };
-
-        for (let j = 0; j <= rows; j++) {
-          for (let i = 0; i <= cols; i++) {
-            const x = x0 + i * cu;
-            const y = y0 + j * ch;
-            const nearBand = Math.abs(y - bandY) < bandH * 2.4;
-            const path = nearBand ? hot : base;
-            if (i < cols) edgeInto(path, x, y, x + cu, y);
-            if (j < rows) edgeInto(path, x, y, x, y + ch);
-            if (i < cols && j < rows) edgeInto(path, x, y, x + cu, y + ch);
-            if (i % 2 === 0 && j % 3 === 0) {
-              const [px, py] = proj(x, y);
-              if (px > 0 && px < W && py > 0 && py < H) verts.push(px, py, y);
-            }
-          }
+        const st = initTriGridGL();
+        if (st.failed || !st.ready) {
+          ctx.clearRect(0, 0, W, H);
+          return;
         }
 
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.lineWidth = Math.max(1, W / 1400);
-        ctx.strokeStyle = 'rgba(78,150,178,0.3)';
-        ctx.stroke(base);
-        ctx.lineWidth = Math.max(1, W / 900);
-        ctx.strokeStyle = 'rgba(150,235,255,0.62)';
-        ctx.shadowBlur = W / 90;
-        ctx.shadowColor = 'rgba(96,206,255,0.55)';
-        ctx.stroke(hot);
-        ctx.shadowBlur = 0;
-
-        // 顶点辉光
-        const step = Math.max(1, Math.floor(W / 900));
-        for (let k = 0; k < verts.length; k += 3) {
-          const vx = verts[k];
-          const vy = verts[k + 1];
-          const vyPlane = verts[k + 2];
-          const bandFactor = Math.max(0, 1 - Math.abs(vyPlane - bandY) / (bandH * 3.2));
-          const size = R * 0.05 * (0.55 + bandFactor * 1.15);
-          ctx.globalAlpha = 0.2 + bandFactor * 0.72;
-          ctx.drawImage(glowSprite, vx - size, vy - size, size * 2, size * 2);
+        // 限制离屏 WebGL 分辨率上限为 1440px，兼顾清晰度与帧率
+        const scale = Math.min(1, 1440 / Math.max(W, H, 1));
+        const gw = Math.max(320, Math.round(W * scale));
+        const gh = Math.max(180, Math.round(H * scale));
+        if (st.cv.width !== gw || st.cv.height !== gh) {
+          st.cv.width = gw;
+          st.cv.height = gh;
         }
-        ctx.globalAlpha = 1;
 
-        // 底部的大光晕
-        const bloom = ctx.createRadialGradient(cx + R * 0.16, cy + R * 0.52, 0, cx + R * 0.16, cy + R * 0.52, R * 0.44);
-        bloom.addColorStop(0, 'rgba(190,235,255,0.2)');
-        bloom.addColorStop(0.45, 'rgba(120,190,240,0.07)');
-        bloom.addColorStop(1, 'rgba(80,150,210,0)');
-        ctx.fillStyle = bloom;
-        ctx.fillRect(0, 0, W, H);
+        const gl = st.gl;
+        gl.viewport(0, 0, gw, gh);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.useProgram(st.prog);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, st.tex);
+        gl.uniform1i(st.uTex, 0);
+        gl.uniform1f(st.uTime, scanTime);
+        gl.uniform2f(st.uRes, gw, gh);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-        ctx.globalCompositeOperation = 'source-over';
-
-        // 压暗四角
-        const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.78);
-        vig.addColorStop(0, 'rgba(0,0,0,0)');
-        vig.addColorStop(1, 'rgba(0,0,0,0.72)');
-        ctx.fillStyle = vig;
-        ctx.fillRect(0, 0, W, H);
+        ctx.clearRect(0, 0, W, H);
+        ctx.drawImage(st.cv, 0, 0, W, H);
       }
 
 
       function stepParticles(dt) {
+        if (!particleCanvas.classList.contains('visible')) return;
         if (state.bgStyle === 'scan') stepScanlines(dt);
         else stepOrbs(dt);
       }
@@ -536,14 +600,16 @@
         }, 760);
       }
 
+      let titleFlashTimer = null;
       function triggerTitleFlash() {
         const flash = document.getElementById('title-flash');
         if (flash == null) return;
+        clearTimeout(titleFlashTimer);
         flash.classList.remove('burst');
         // 强制回流，保证连续两次点击也能重放动画
         void flash.offsetWidth;
         flash.classList.add('burst');
-        window.setTimeout(() => flash.classList.remove('burst'), 520);
+        titleFlashTimer = window.setTimeout(() => flash.classList.remove('burst'), 1800);
       }
 
       function startBootSequence() {
@@ -556,8 +622,10 @@
         agreeOverlay.classList.remove('open');
         setBgStatic(CHAPTERS[state.chapExpanded].cover);
         syncChallengeUI();
-        // 标题曲从「工作室」这一屏就开始响，音量由小到大渐强
-        try { if (typeof state.bootMusicCb === 'function') state.bootMusicCb('start'); } catch (_) {}
+        // 仅课题模式启用 Phigros 3.0 标题曲（8s 渐强入场）；未开课题模式则进标题页后播 TouchToStart0
+        if (challengeUnlocked()) {
+          try { if (typeof state.bootMusicCb === 'function') state.bootMusicCb('start'); } catch (_) {}
+        }
         requestAnimationFrame(() => studioEl.classList.add('active'));
         state.bootTimers.push(setTimeout(() => advanceToWarning(false), 2600));
       }
@@ -585,21 +653,23 @@
         studioEl.classList.remove('active');
         warnEl.classList.remove('active');
         if (CHAPTERS[state.chapExpanded]) setBgStatic(CHAPTERS[state.chapExpanded].cover);
-        if (early === true) {
-          // 提前跳过：音乐不足 8s 就补到 8s，接着按 8s → 结尾循环
+        const isChallenge = challengeUnlocked();
+        if (early === true && isChallenge) {
+          // 课题模式提前跳过：音乐不足 8s 就补到 8s，接着按 8s → 结尾循环
           try { if (typeof state.bootMusicCb === 'function') state.bootMusicCb('jump'); } catch (_) {}
         }
-        triggerTitleFlash();
+        // 闪白效果仅在课题模式下触发，普通模式不闪白
+        if (isChallenge) triggerTitleFlash();
         state.bootTimers.push(setTimeout(() => {
           bootMask.classList.add('revealed');
           particleCanvas.classList.add('visible');
           titleEl.classList.add('active');
           syncChallengeUI();
-          try { if (typeof state.viewCb === 'function') state.viewCb('title'); } catch (_) {}
+          try { if (typeof state.viewCb === 'function') state.viewCb('title', true); } catch (_) {}
           setTimeout(() => {
             if (state.view === 'title' && !agreementAccepted()) agreeOverlay.classList.add('open');
-          }, 260);
-        }, early === true ? 70 : 620));
+          }, isChallenge ? 520 : 260);
+        }, isChallenge ? (early === true ? 40 : 90) : (early === true ? 60 : 280)));
       }
 
       function enterChapterWithBlackFade() {
@@ -645,9 +715,7 @@
         e.stopPropagation();
         agreeOverlay.classList.remove('open');
         rememberAgreement();
-        if (state.view === 'title') {
-          enterChapterWithBlackFade();
-        }
+        // 同意用户协议后保持在「点击屏幕开始」页，由玩家再次点击进入章节
       });
 
       document.getElementById('btn-agree-decline').addEventListener('click', e => {
@@ -679,6 +747,7 @@
       /* 背景模糊预生成缓存：首次见到某张曲绘时，在 320px 小图上用 canvas filter
          模糊一次并转成 dataURL，之后所有背景层直接用这张模糊图，省掉每帧的高斯模糊。 */
       const blurCache = new Map();
+      const blurResolved = new Map();
 
       function preblurCover(url) {
         if (url == null || url === '') return Promise.resolve(url);
@@ -701,7 +770,9 @@
             g.filter = 'blur(14px)';
             // 边缘多画一圈，避免模糊把四周吃成透明
             g.drawImage(img, -24, -24, w + 48, h + 48);
-            return cv.toDataURL('image/jpeg', 0.74);
+            const dataUrl = cv.toDataURL('image/jpeg', 0.74);
+            blurResolved.set(url, dataUrl);
+            return dataUrl;
           } catch {
             return url;
           }
@@ -710,32 +781,36 @@
         return task;
       }
 
+      function applyPreblurredBg(el, url) {
+        el.dataset.src = url;
+        const ready = blurResolved.get(url);
+        el.style.backgroundImage = `url("${ready || url}")`;
+        if (!ready) {
+          void preblurCover(url).then(blurred => {
+            if (blurred != null && blurred !== url && el.dataset.src === url) {
+              el.style.backgroundImage = `url("${blurred}")`;
+            }
+          });
+        }
+      }
+
       function setBgStatic(url) {
-        bgA.dataset.src = url;
-        bgA.style.backgroundImage = `url("${url}")`;
+        applyPreblurredBg(bgA, url);
         bgB.style.opacity = '0';
         bgB.style.maskImage = 'none';
         bgB.style.webkitMaskImage = 'none';
-        // 模糊图就绪且没被切走时，换成预模糊版本
-        void preblurCover(url).then(blurred => {
-          if (blurred != null && blurred !== url && bgA.dataset.src === url) {
-            bgA.style.backgroundImage = `url("${blurred}")`;
-          }
-        });
       }
 
       function setBgFeatheredWipe(urlA, urlB, frac) {
         if (bgA.dataset.src !== urlA) {
-          bgA.style.backgroundImage = `url("${urlA}")`;
-          bgA.dataset.src = urlA;
+          applyPreblurredBg(bgA, urlA);
         }
         if (frac <= 0.002 || urlA === urlB) {
           bgB.style.opacity = '0';
           return;
         }
         if (bgB.dataset.src !== urlB) {
-          bgB.style.backgroundImage = `url("${urlB}")`;
-          bgB.dataset.src = urlB;
+          applyPreblurredBg(bgB, urlB);
         }
         const splitY = (1 - frac) * 100;
         const grad = `linear-gradient(to bottom, transparent ${splitY - 12}%, black ${splitY + 12}%)`;
@@ -872,8 +947,12 @@
         CHAPTERS.forEach((ch, idx) => {
           const card = document.createElement('div');
           card.className = 'chapter-card' + (idx === state.chapExpanded ? ' expanded' : '');
+          const cachedBlur = blurResolved.get(ch.cover) || ch.cover;
           card.innerHTML = `
-            <div class="chapter-cover-inner"><img src="${ch.cover}" alt="${ch.title}"/></div>
+            <div class="chapter-cover-inner">
+              <img class="ch-cover-sharp" src="${ch.cover}" alt="${ch.title}"/>
+              <img class="ch-cover-blur" src="${cachedBlur}" alt=""/>
+            </div>
             <div class="chapter-dim"></div>
             <div class="chapter-strip-title">${ch.title}</div>
             <div class="chapter-expanded-ui">
@@ -892,6 +971,13 @@
               </div>
             </div>
           `;
+
+          const blurImg = card.querySelector('.ch-cover-blur');
+          if (blurImg && !blurResolved.has(ch.cover)) {
+            void preblurCover(ch.cover).then(blurred => {
+              if (blurred && blurImg.isConnected) blurImg.src = blurred;
+            });
+          }
 
           const playBtn = card.querySelector('.ch-play-btn');
           playBtn.addEventListener('pointerdown', e => e.stopPropagation());
@@ -1095,7 +1181,7 @@
 
       function renderSongListFrame(force = false) {
         const H = window.innerHeight, W = window.innerWidth;
-        const focusY = H * 0.42;
+        const focusY = H * 0.38;
         const tan14 = 0.249328;
         const baseX = W * 0.142;
 
@@ -1103,9 +1189,6 @@
         const clamped = Math.max(0, Math.min(maxIdx, state.songPos));
         const nearest = Math.round(clamped);
         if (force || nearest !== state.curSongIdx) syncHighlightSong(nearest, !force);
-
-        // 每次布局都对一次高亮几何，保证与工具栏同宽同斜边
-        syncHighlightGeometry();
 
         for (let i = 0; i < state.songList.length; i++) {
           const rowCenterY = offsetToCenterY(i - state.songPos, focusY, H);
@@ -1161,7 +1244,7 @@
         state.songDragging = false;
         if (!state.songDragMoved) {
           const stepY = window.innerHeight * 0.082;
-          const focusY = window.innerHeight * 0.42;
+          const focusY = window.innerHeight * 0.38;
           const clickedIdx = Math.round(state.songPos + (e.clientY - focusY) / stepY);
           state.songTarget = Math.max(0, Math.min(state.songList.length - 1, clickedIdx));
           state.songVel = 0;
@@ -1219,12 +1302,8 @@
         curtain.style.transition = 'none';
         curtain.style.opacity = '1';
         curtain.style.clipPath = 'inset(0 100% 0 0)';
-        curtain.style.backgroundImage = `url("${song.cover}")`;
-        void preblurCover(song.cover).then(blurred => {
-          if (state.chartLoadingActive && blurred !== song.cover) {
-            curtain.style.backgroundImage = `url("${blurred}")`;
-          }
-        });
+        applyPreblurredBg(curtain, song.cover);
+        void curtain.offsetWidth;
 
         keptHl.style.left = hlRect.left + 'px';
         keptHl.style.top = hlRect.top + 'px';
@@ -1408,21 +1487,6 @@
       const settingsViewEl = document.getElementById('view-settings');
       const tabSliderEl = document.getElementById('set-tab-slider');
 
-      /* 让选中高亮的可视左右边界与上方 .song-toolbar 完全一致：
-         两者都是 skewX(-14°)，只要把「包围盒」对齐，斜边就是同一条线。 */
-      function syncHighlightGeometry() {
-        const hl = document.getElementById('song-highlight-fixed');
-        const tb = document.querySelector('.song-toolbar');
-        if (hl == null || tb == null) return;
-        const tr = tb.getBoundingClientRect();
-        if (tr.width <= 0) return;
-        const hh = hl.getBoundingClientRect().height;
-        const tan = Math.tan(14 * Math.PI / 180);
-        hl.style.left = (tr.left + (hh / 2) * tan).toFixed(2) + 'px';
-        hl.style.width = Math.max(120, tr.width - hh * tan).toFixed(2) + 'px';
-      }
-      window.addEventListener('resize', () => syncHighlightGeometry());
-
       function syncTabSliderPosition(idx) {
         // 只剩 游玩 / 账号与统计 / 其他 三个 tab；只有「游玩」是长斜边（延伸到谱面左侧）
         const isWide = idx !== 0;
@@ -1451,7 +1515,6 @@
         const fromView = state.view;
         runSceneLoading(() => {
           state.prevViewBeforeSettings = fromView;
-          syncHighlightGeometry();
           syncModUI();
           setSettingsTab('play');
           switchView('settings');

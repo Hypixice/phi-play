@@ -162,9 +162,10 @@ export function openManager(options: ManagerOptions): void {
 
     overlay.querySelector('[data-role="add-chap"]')!.addEventListener('click', () => {
       sfx.play('ui-click', 0.35);
-      const name = promptText('新章节名称', '');
-      if (name == null) return;
-      void options.onCreateChapter(name).then(render);
+      void promptText('新章节名称', '').then(name => {
+        if (name == null) return;
+        void options.onCreateChapter(name).then(render);
+      });
     });
 
     overlay.querySelectorAll<HTMLElement>('.phi-manager__chap-row').forEach(row => {
@@ -172,14 +173,17 @@ export function openManager(options: ManagerOptions): void {
       const cur = chapters.find(c => c.id === chapId);
       row.querySelector('[data-role="rename-chap"]')?.addEventListener('click', () => {
         sfx.play('ui-click', 0.35);
-        const nextName = promptText('重命名章节', cur?.title ?? '');
-        if (nextName == null) return;
-        void options.onRenameChapter(chapId, nextName).then(render);
+        void promptText('重命名章节', cur?.title ?? '').then(nextName => {
+          if (nextName == null) return;
+          void options.onRenameChapter(chapId, nextName).then(render);
+        });
       });
       row.querySelector('[data-role="del-chap"]')?.addEventListener('click', () => {
         sfx.play('ui-click', 0.35);
-        if (!window.confirm(`删除章节「${cur?.title ?? ''}」？（其中的谱面会自动移回默认章节）`)) return;
-        void options.onDeleteChapter(chapId).then(render);
+        void phiConfirm('删除章节', `删除章节「${cur?.title ?? ''}」？（其中的谱面会自动移回默认章节）`).then(ok => {
+          if (!ok) return;
+          void options.onDeleteChapter(chapId).then(render);
+        });
       });
     });
 
@@ -192,8 +196,10 @@ export function openManager(options: ManagerOptions): void {
       });
       row.querySelector('[data-role="delete"]')?.addEventListener('click', () => {
         sfx.play('ui-click', 0.35);
-        if (!window.confirm('删除这个谱面及其成绩记录？')) return;
-        void options.onDeleteChart(chartId).then(render);
+        void phiConfirm('删除谱面', '删除这个谱面及其成绩记录？').then(ok => {
+          if (!ok) return;
+          void options.onDeleteChart(chartId).then(render);
+        });
       });
     });
   };
@@ -208,11 +214,121 @@ export function openManager(options: ManagerOptions): void {
   render();
 }
 
-export function promptText(title: string, value = ''): string | null {
-  const input = window.prompt(title, value);
-  if (input == null) return null;
-  const text = input.trim();
-  return text === '' ? null : text;
+function openPhiDialog<T>(config: {
+  title: string;
+  message?: string;
+  inputValue?: string;
+  confirmText?: string;
+  cancelText?: string | null;
+  resolveValue: (confirmed: boolean, input: string) => T;
+}): Promise<T> {
+  return new Promise<T>(resolve => {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'phi-dialog-backdrop';
+    const hasInput = config.inputValue !== undefined;
+    const cancelBtn = config.cancelText !== null
+      ? `<button type="button" class="phi-dialog__btn" data-role="cancel"><span>${escapeHtml(config.cancelText ?? '取消')}</span></button>`
+      : '';
+    backdrop.innerHTML = `
+      <div class="phi-dialog" role="dialog" aria-modal="true">
+        <div class="phi-dialog__head">
+          <span class="phi-dialog__bar"></span>
+          <span class="phi-dialog__title">${escapeHtml(config.title)}</span>
+        </div>
+        <div class="phi-dialog__body">
+          ${config.message ? `<p class="phi-dialog__msg">${escapeHtml(config.message)}</p>` : ''}
+          ${hasInput ? `<input type="text" class="phi-dialog__input" value="${escapeHtml(config.inputValue ?? '')}" />` : ''}
+        </div>
+        <div class="phi-dialog__foot">
+          ${cancelBtn}
+          <button type="button" class="phi-dialog__btn phi-dialog__btn--confirm" data-role="confirm"><span>${escapeHtml(config.confirmText ?? '确定')}</span></button>
+        </div>
+      </div>
+    `;
+    document.body.append(backdrop);
+    requestAnimationFrame(() => backdrop.classList.add('open'));
+
+    const inputEl = backdrop.querySelector<HTMLInputElement>('.phi-dialog__input');
+    if (inputEl != null) {
+      inputEl.focus();
+      inputEl.select();
+    }
+
+    let settled = false;
+    const finish = (confirmed: boolean): void => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener('keydown', onKey, true);
+      backdrop.classList.remove('open');
+      const val = inputEl?.value ?? '';
+      window.setTimeout(() => backdrop.remove(), 180);
+      resolve(config.resolveValue(confirmed, val));
+    };
+
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        sfx.play('ui-click', 0.35);
+        finish(false);
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        sfx.play('ui-click', 0.38);
+        finish(true);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+
+    backdrop.querySelector('[data-role="confirm"]')?.addEventListener('click', () => {
+      sfx.play('ui-click', 0.38);
+      finish(true);
+    });
+    backdrop.querySelector('[data-role="cancel"]')?.addEventListener('click', () => {
+      sfx.play('ui-click', 0.35);
+      finish(false);
+    });
+    backdrop.addEventListener('click', event => {
+      if (event.target === backdrop) {
+        sfx.play('ui-click', 0.35);
+        finish(false);
+      }
+    });
+  });
+}
+
+export function phiAlert(title: string, message: string): Promise<void> {
+  return openPhiDialog<void>({
+    title,
+    message,
+    confirmText: '确定',
+    cancelText: null,
+    resolveValue: () => undefined
+  });
+}
+
+export function phiConfirm(title: string, message: string): Promise<boolean> {
+  return openPhiDialog<boolean>({
+    title,
+    message,
+    confirmText: '确定',
+    cancelText: '取消',
+    resolveValue: confirmed => confirmed
+  });
+}
+
+export function promptText(title: string, value = ''): Promise<string | null> {
+  return openPhiDialog<string | null>({
+    title,
+    inputValue: value,
+    confirmText: '确定',
+    cancelText: '取消',
+    resolveValue: (confirmed, input) => {
+      if (!confirmed) return null;
+      const text = input.trim();
+      return text === '' ? null : text;
+    }
+  });
 }
 
 function escapeHtml(text: string): string {

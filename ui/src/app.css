@@ -18,22 +18,34 @@
   border: 0;
   display: block;
   opacity: 0;
-  transition: opacity 260ms ease;
+  transition:
+    opacity 320ms ease,
+    filter 560ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    transform 560ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .phiplay-player-overlay.is-ready .phiplay-player-frame {
   opacity: 1;
 }
 
-.phiplay-player-overlay.is-loading {
+.phiplay-player-overlay.is-wiping {
   background: transparent;
   pointer-events: none;
 }
 
-/* 暂停：核心画面做模糊，UI 铺三个操作按钮 */
+.phiplay-player-overlay.is-cover-ready:not(.is-ready) {
+  pointer-events: none;
+}
+
+/* 暂停：核心画面做模糊压暗；倒计时恢复期间先清晰再从暗平滑恢复到正常亮度 */
 .phiplay-player-overlay.is-paused .phiplay-player-frame {
-  filter: blur(14px) brightness(0.62);
+  filter: blur(14px) brightness(0.45);
   transform: scale(1.02);
+}
+
+.phiplay-player-overlay.is-resuming .phiplay-player-frame {
+  filter: blur(0px) brightness(0.56);
+  transform: scale(1);
 }
 
 .phiplay-pause {
@@ -82,6 +94,40 @@
 .phiplay-pause__btn svg {
   width: 44px;
   height: 44px;
+}
+
+/* 暂停恢复 3-2-1 倒计时 */
+.phiplay-countdown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.phiplay-countdown__num {
+  font-size: clamp(68px, 16vh, 150px);
+  font-weight: 300;
+  color: #ffffff;
+  text-shadow:
+    0 0 18px rgba(135, 214, 255, 0.9),
+    0 0 42px rgba(56, 174, 255, 0.55),
+    0 4px 24px rgba(0, 0, 0, 0.72);
+  opacity: 0;
+  transform: scale(1.28);
+}
+
+.phiplay-countdown__num.is-tick {
+  animation: phiplay-countdown-tick 840ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+@keyframes phiplay-countdown-tick {
+  0% { opacity: 0; transform: scale(1.32); }
+  18% { opacity: 1; transform: scale(1); }
+  75% { opacity: 0.94; transform: scale(0.98); }
+  100% { opacity: 0; transform: scale(0.88); }
 }
 
 /* ---------------------------------------------------------------- 成绩图标 */
@@ -209,7 +255,8 @@ textarea,
 
 .song-toolbar {
   background: rgba(0, 0, 0, 0.6) !important;
-  box-shadow: 0 0 0 0.7vh rgba(0, 0, 0, 0.12), 0 6px 20px rgba(0, 0, 0, 0.26) !important;
+  /* 只留一层柔和投影；原来的 0 模糊描边会被看成「第二块背景」 */
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38) !important;
 }
 
 .focus-dark-bg {
@@ -242,31 +289,32 @@ textarea,
   stroke: #0b0d11 !important;
 }
 
-/* ---------------------------------------------------- 标题页光晕（对齐原版 p4） */
+/* ---------------------------------------------------- 标题页发光 */
 
 #view-title {
-  /* 原版是「几乎全黑 + 一圈很淡的冷色光晕」，不是纯黑也不是亮底 */
-  background:
-    radial-gradient(ellipse 46% 30% at 50% 46%, rgba(120, 190, 255, 0.17) 0%, rgba(60, 120, 200, 0.06) 45%, transparent 72%),
-    rgba(0, 0, 0, 0.28) !important;
+  background: rgba(0, 0, 0, 0.28) !important;
 }
 
 #title-logo-text.title-logo {
   font-weight: 300;
   letter-spacing: 0.085em;
-  /* 白色主光 + 两层极淡青色外扩，比原来的高饱和蓝更接近原版 */
+  color: #eef8ff;
   text-shadow:
-    0 0 16px rgba(255, 255, 255, 0.95),
-    0 0 40px rgba(200, 235, 255, 0.62),
-    0 0 86px rgba(96, 176, 255, 0.38),
-    0 0 140px rgba(56, 132, 255, 0.22) !important;
+    0 0 14px rgba(135, 214, 255, 0.96),
+    0 0 36px rgba(56, 174, 255, 0.86),
+    0 0 78px rgba(24, 134, 255, 0.62),
+    0 0 132px rgba(14, 98, 238, 0.36) !important;
 }
 
 .title-tap {
-  color: rgba(255, 255, 255, 0.86) !important;
-  font-size: 15px !important;
+  color: #eef8ff !important;
+  font-size: 16px !important;
   letter-spacing: 0.34em !important;
-  text-shadow: 0 0 14px rgba(160, 210, 255, 0.42) !important;
+  text-shadow:
+    0 0 12px rgba(135, 214, 255, 0.95),
+    0 0 28px rgba(56, 174, 255, 0.82),
+    0 0 58px rgba(24, 134, 255, 0.56),
+    0 0 96px rgba(14, 98, 238, 0.32) !important;
 }
 
 /* ---------------------------------------------------- 结算页排版（对齐原版 p9） */
@@ -313,6 +361,11 @@ textarea,
   filter: blur(22px) brightness(0.32);
   transform: scale(1.12);
   pointer-events: none;
+}
+
+/* 加载幕布还没在选曲界面上擦满之前，播放层封面必须透明，避免瞬间遮掉选曲 UI */
+.phiplay-player-overlay.is-wiping .phiplay-player-cover {
+  opacity: 0;
 }
 
 .phiplay-player-overlay.is-ready .phiplay-player-cover {
@@ -402,11 +455,15 @@ textarea,
 }
 
 #chart-loading.to-play #cl-kept-highlight,
-#chart-loading.to-play #cl-kept-cover,
 #chart-loading.to-play #cl-credits,
 #chart-loading.to-play #cl-tip-el,
 #chart-loading.to-play #cl-load-box {
   transform: translateX(115vw);
+  transition: transform 950ms var(--ease-in-quart, cubic-bezier(0.5, 0, 0.75, 0));
+}
+
+#chart-loading.to-play #cl-kept-cover {
+  transform: translateX(115vw) skewX(var(--slant));
   transition: transform 950ms var(--ease-in-quart, cubic-bezier(0.5, 0, 0.75, 0));
 }
 
@@ -481,101 +538,178 @@ textarea,
   font-size: 12px;
 }
 
-/* ==========================================================================
-   2026-12-05 追加：选曲高亮 / 标题页闪屏与课题模式 / 材质包行 / 云存档按钮
-   ========================================================================== */
-
-/* 选中高亮左侧的亮条：让「当前选中」更清楚（原来只有一块暗色，容易看不见） */
-#song-highlight-fixed::before {
-  content: '';
-  position: absolute;
-  left: -0.35vh;
-  top: -0.6vh;
-  bottom: -0.6vh;
-  width: 0.42vh;
-  background: #7fd4ff;
-  transform: skewX(var(--slant));
-  box-shadow: 0 0 16px rgba(127, 212, 255, 0.8);
-  z-index: 2;
-}
-
-/* 标题字要能承载 ::after 的扫描线叠层 */
-#title-logo-text.title-logo {
-  position: relative;
-}
-
-/* 标题页副标题 */
-.title-sub {
-  margin-top: 2.2vh;
-  font-size: 1.5vh;
-  letter-spacing: 0.46em;
-  color: rgba(190, 226, 255, 0.62);
-  text-shadow: 0 0 12px rgba(120, 190, 255, 0.4);
-  font-weight: 300;
-}
-
-/* 标题页闪屏：进标题页（自然 8s / 提前跳过）时白闪一下 */
+/* 课题模式闪屏：单段连续、从内向外减弱的加法混合白光淡化 */
 #title-flash {
   position: fixed;
-  inset: 0;
+  inset: -12%;
   z-index: 9700;
   pointer-events: none;
-  background: #ffffff;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(246, 252, 255, 0.94) 44%,
+    rgba(226, 245, 255, 1) 78%,
+    rgba(205, 236, 255, 0.96) 100%
+  );
+  mix-blend-mode: screen;
   opacity: 0;
+  transform: scale(0.92);
+  will-change: opacity, transform;
 }
 
 #title-flash.burst {
-  animation: title-flash-burst 520ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  animation: title-flash-burst 1650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes title-flash-burst {
-  0% { opacity: 0; }
-  12% { opacity: 0.92; }
-  40% { opacity: 0.34; }
-  100% { opacity: 0; }
+  from {
+    opacity: 1;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.82);
+  }
 }
 
-/* 课题模式：标题字与提示带扫描线质感 */
-body.challenge-mode #title-logo-text.title-logo {
-  color: #eaf6ff;
-  text-shadow:
-    0 0 10px rgba(190, 232, 255, 0.85),
-    0 0 26px rgba(96, 190, 255, 0.55),
-    0 0 62px rgba(38, 132, 224, 0.34);
+/* 仅当 #bg-particles 处于 .visible 状态（非设置页/演奏页）时显示扫描线 */
+#bg-particles.visible.is-scan {
+  opacity: 0.74;
 }
 
-body.challenge-mode #title-logo-text.title-logo::after {
-  content: '';
-  position: absolute;
-  inset: -14% -6%;
-  background: repeating-linear-gradient(
-    to bottom,
-    rgba(150, 228, 255, 0.09) 0 1px,
-    transparent 1px 5px
-  );
-  mix-blend-mode: screen;
-  opacity: 0.7;
-  pointer-events: none;
+/* Phigros 风格模态对话框（替代浏览器原生 alert / confirm / prompt） */
+.phi-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 11000;
+  background: rgba(4, 8, 14, 0.68);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 180ms ease;
 }
 
-body.challenge-mode .title-tap {
-  color: rgba(190, 232, 255, 0.92);
-  letter-spacing: 0.46em;
+.phi-dialog-backdrop.open {
+  opacity: 1;
 }
 
-#bg-particles.is-scan {
-  opacity: 0.9;
-  mix-blend-mode: screen;
+.phi-dialog {
+  width: min(460px, 88vw);
+  background: rgba(12, 16, 24, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 22px 64px rgba(0, 0, 0, 0.72), 0 0 28px rgba(56, 174, 255, 0.12);
+  transform: translateY(10px) scale(0.98);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
 }
 
-/* 其他页的链接行：整行跟着斜边斜，文字再反向正交 */
-.set-other-links .set-link-row {
-  transform: skewX(var(--slant));
+.phi-dialog-backdrop.open .phi-dialog {
+  transform: translateY(0) scale(1);
 }
 
-.set-other-links .set-link-row > span,
-.set-other-links .set-link-arrow {
-  transform: skewX(var(--unslant));
+.phi-dialog__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 22px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.phi-dialog__bar {
+  width: 4px;
+  height: 18px;
+  background: #58c4ff;
+  transform: skewX(var(--slant, -14deg));
+  box-shadow: 0 0 10px rgba(88, 196, 255, 0.75);
+}
+
+.phi-dialog__title {
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+}
+
+.phi-dialog__body {
+  padding: 18px 22px 20px;
+}
+
+.phi-dialog__msg {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: rgba(235, 242, 252, 0.88);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 42vh;
+  overflow-y: auto;
+}
+
+.phi-dialog__input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  font-size: 15px;
+  outline: none;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.phi-dialog__input:focus {
+  border-color: #58c4ff;
+  background: rgba(88, 196, 255, 0.08);
+}
+
+.phi-dialog__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 0 22px 18px;
+}
+
+.phi-dialog__btn {
+  min-width: 92px;
+  height: 36px;
+  padding: 0 20px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transform: skewX(var(--slant, -14deg));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.phi-dialog__btn span {
+  display: inline-block;
+  transform: skewX(var(--unslant, 14deg));
+}
+
+.phi-dialog__btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.52);
+}
+
+.phi-dialog__btn--confirm {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #0b0d11;
+  font-weight: 600;
+}
+
+.phi-dialog__btn--confirm:hover {
+  background: #dff3ff;
+  border-color: #dff3ff;
+  color: #0b0d11;
 }
 
 /* 游玩设置页里的「自定义材质包」行 */

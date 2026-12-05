@@ -541,19 +541,29 @@ export function setMasterMusicVolume(ratio: number): void {
   songPreview.syncMasterVolume();
 }
 
+function isChallengeUnlocked(): boolean {
+  try { return localStorage.getItem('biligros-challenge') === '1'; } catch { return false; }
+}
+
 /** 页面切换时统一调用：保证同一时刻只有当前视图对应的那条 BGM/预览在响 */
 export async function enterView(name: string, chart?: StoredChart): Promise<void> {
   if (name === 'title') {
     void songPreview.stop();
     void chapterBgm.stop();
     void resultBgm.stop();
-    // 标题曲由开屏直接起播（AttractionBgm.start），这里不再重复播，
-    // 只保证从别的视图绕回来时也能接上
-    if (sfx.isUnlocked && attractionBgm.currentTime() <= 0) attractionBgm.start(8);
+    if (isChallengeUnlocked()) {
+      void titleBgm.stop();
+      if (sfx.isUnlocked && attractionBgm.currentTime() <= 0) attractionBgm.start(8);
+    } else {
+      void attractionBgm.stop();
+      // 普通模式直接尝试播放 TouchToStart0（若浏览器拦截自动播放，首次点击解锁时会再次触发）
+      await titleBgm.play('ui-touch-start', true);
+    }
     return;
   }
   if (name === 'song') {
     void titleBgm.stop();
+    void attractionBgm.stop();
     void chapterBgm.stop();
     void resultBgm.stop();
     await songPreview.play(chart);
@@ -561,6 +571,7 @@ export async function enterView(name: string, chart?: StoredChart): Promise<void
   }
   if (name === 'chapter') {
     void titleBgm.stop();
+    void attractionBgm.stop();
     void resultBgm.stop();
     await songPreview.stop();
     if (sfx.isUnlocked) await chapterBgm.play('chapter', true);
@@ -568,6 +579,7 @@ export async function enterView(name: string, chart?: StoredChart): Promise<void
   }
   if (name === 'result') {
     void titleBgm.stop();
+    void attractionBgm.stop();
     void chapterBgm.stop();
     await songPreview.stop(0);
     // 结算音乐不做淡入：进结算的一瞬间就该是满音量（用户反馈「结算音乐无需淡入」）
